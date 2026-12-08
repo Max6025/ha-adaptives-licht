@@ -1,0 +1,15 @@
+{
+  "domain": "adaptives_licht",
+  "name": "Adaptives Licht",
+  "codeowners": [
+    "@Max6025"
+  ],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/Max6025/ha-adaptives-licht",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/Max6025/ha-adaptives-licht/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}

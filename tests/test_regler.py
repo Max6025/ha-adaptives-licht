@@ -1,0 +1,218 @@
+"""Die Integration in Home Assistant: Schalter, Nachstellen, Ende beim Ausschalten, Lernen."""
+from datetime import datetime, timedelta
+from unittest.mock import patch
+
+import pytest
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+    async_mock_service,
+)
+
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.util import dt as dt_util
+
+from custom_components.adaptives_licht.const import DOMAIN
+
+LICHT = "light.zimmer"
+LUX = "sensor.aussen_lux"
+SCHALTER = "switch.adaptives_licht_zimmer_automatik"
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(hass, enable_custom_integrations):
+    hass.config.language = "de"
+    yield
+
+
+def _licht(hass, prozent, kontext=None):
+    if prozent is None:
+        hass.states.async_set(LICHT, "off", {}, context=kontext)
+    else:
+        hass.states.async_set(LICHT, "on", {"brightness": round(prozent * 2.55)}, context=kontext)
+
+
+async def _aufbau(hass: HomeAssistant, freezer, uhr="12:00", lux=5000, prozent=80, optionen=None):
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    freezer.move_to(f"2026-12-08 {uhr}:00+01:00")
+    hass.states.async_set(LUX, str(lux), {"device_class": "illuminance"})
+    _licht(hass, prozent)
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Adaptives Licht Zimmer", data={"licht": LICHT},
+        options={"lux_sensor": LUX, "web": False, **(optionen or {})},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    regler = entry.runtime_data
+    regler.wert_setzen("tag", 100)
+    regler.wert_setzen("abend", 40)
+    regler.wert_setzen("lux_100", 10000)
+    await hass.async_block_till_done()
+    return entry, regler
+
+
+async def _weiter(hass, freezer, sekunden):
+    freezer.tick(timedelta(seconds=sekunden))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+async def test_entitaeten_und_soll(hass: HomeAssistant, freezer) -> None:
+    await _aufbau(hass, freezer)
+    assert hass.states.get(SCHALTER).state == "off"
+    assert hass.states.get("sensor.adaptives_licht_zimmer_soll_helligkeit").state == "50"
+    aussen = hass.states.get("sensor.adaptives_licht_zimmer_aussenhelligkeit")
+    assert aussen.state == "5000"
+    assert aussen.attributes["quelle"] == "sensor"
+
+
+async def test_einschalten_stellt_die_lampe(hass: HomeAssistant, freezer) -> None:
+    await _aufbau(hass, freezer)
+    rufe = async_mock_service(hass, "light", "turn_on")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get(SCHALTER).state == "on"
+    assert len(rufe) == 1
+    assert rufe[0].data["brightness_pct"] == 50
+    assert rufe[0].data["entity_id"] == LICHT
+
+
+async def test_einschalten_bei_dunkler_lampe_macht_sie_an(hass: HomeAssistant, freezer) -> None:
+    await _aufbau(hass, freezer, uhr="23:00", lux=0, prozent=None)
+    rufe = async_mock_service(hass, "light", "turn_on")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
+    await hass.async_block_till_done()
+    assert rufe[0].data["brightness_pct"] == 40             # spaet abends: gemuetlich
+
+
+async def test_ohne_automatik_bleibt_die_lampe_in_ruhe(hass: HomeAssistant, freezer) -> None:
+    await _aufbau(hass, freezer)
+    rufe = async_mock_service(hass, "light", "turn_on")
+    hass.states.async_set(LUX, "0")
+    await _weiter(hass, freezer, 600)
+    assert rufe == []
+
+
+async def test_nachstellen_in_kleinen_schritten(hass: HomeAssistant, freezer) -> None:
+    _, regler = await _aufbau(hass, freezer)
+    rufe = async_mock_service(hass, "light", "turn_on")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
+    _licht(hass, 50, rufe[0].context)
+    await hass.async_block_till_done()
+    hass.states.async_set(LUX, "0")                         # dicke Wolke: draussen dunkel
+    for _ in range(40):
+        await _weiter(hass, freezer, 30)
+        if len(rufe) > 1:
+            _licht(hass, rufe[-1].data["brightness_pct"], rufe[-1].context)
+    werte = [r.data["brightness_pct"] for r in rufe]
+    assert werte[-1] == 100                                  # am Ende volle Lampe
+    assert all(0 < b - a <= 10 for a, b in zip(werte, werte[1:]))   # nie mehr als 10 Punkte auf einmal
+    assert regler.gelernt == ""                              # eigene Befehle sind keine Handverstellung
+
+
+async def test_lampe_aus_beendet_die_automatik(hass: HomeAssistant, freezer) -> None:
+    await _aufbau(hass, freezer)
+    rufe = async_mock_service(hass, "light", "turn_on")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
+    _licht(hass, None)
+    await hass.async_block_till_done()
+    assert hass.states.get(SCHALTER).state == "off"
+    await _weiter(hass, freezer, 300)
+    assert len(rufe) == 1                                    # danach wird nichts mehr gestellt
+
+
+async def test_von_hand_verstellt_wird_gelernt(hass: HomeAssistant, freezer) -> None:
+    _, regler = await _aufbau(hass, freezer, uhr="23:00", lux=0, prozent=60)
+    rufe = async_mock_service(hass, "light", "turn_on")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
+    _licht(hass, 40, rufe[0].context)
+    await _weiter(hass, freezer, 10)
+    _licht(hass, 25)                                         # am Taster dunkler gedimmt (Meldung vom Geraet)
+    await hass.async_block_till_done()
+    await _weiter(hass, freezer, 4)
+    assert regler.werte.abend == 25
+    assert regler.werte.tag == 100
+    assert hass.states.get("number.adaptives_licht_zimmer_helligkeit_spat_abends").state == "25.0"
+    assert "abend = 25" in hass.states.get(SCHALTER).attributes["zuletzt_gelernt"]
+    assert hass.states.get(SCHALTER).state == "on"           # die Automatik bleibt an
+    await _weiter(hass, freezer, 120)
+    assert len(rufe) == 1                                    # und zieht nicht zurueck
+
+
+async def test_andere_automation_wird_nicht_gelernt(hass: HomeAssistant, freezer) -> None:
+    _, regler = await _aufbau(hass, freezer, uhr="23:00", lux=0, prozent=60)
+    rufe = async_mock_service(hass, "light", "turn_on")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
+    _licht(hass, 40, rufe[0].context)
+    await _weiter(hass, freezer, 10)
+    _licht(hass, 90, Context(parent_id="01JAUTOMATION"))     # eine Automation hat hell gestellt
+    await hass.async_block_till_done()
+    await _weiter(hass, freezer, 4)
+    assert regler.werte.abend == 40                          # nichts gelernt
+    for _ in range(8):
+        await _weiter(hass, freezer, 30)
+        if len(rufe) > 1:
+            _licht(hass, rufe[-1].data["brightness_pct"], rufe[-1].context)
+    assert rufe[-1].data["brightness_pct"] == 40             # die Regelung zieht zurueck
+
+
+async def test_werte_und_zustand_ueberleben_das_neuladen(hass: HomeAssistant, freezer) -> None:
+    entry, regler = await _aufbau(hass, freezer)
+    async_mock_service(hass, "light", "turn_on")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
+    regler.wert_setzen("abend", 33)
+    await _weiter(hass, freezer, 5)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.runtime_data.werte.abend == 33
+    assert hass.states.get(SCHALTER).state == "on"
+
+
+async def test_sensor_ausgefallen_nimmt_den_sonnenstand(hass: HomeAssistant, freezer) -> None:
+    await _aufbau(hass, freezer)
+    hass.states.async_set(LUX, "unavailable")
+    hass.states.async_set("sun.sun", "above_horizon", {"elevation": 20})
+    await _weiter(hass, freezer, 30)
+    aussen = hass.states.get("sensor.adaptives_licht_zimmer_aussenhelligkeit")
+    assert aussen.attributes["quelle"] == "sonnenstand"
+
+
+async def test_open_meteo_als_ersatz(hass: HomeAssistant, freezer, aioclient_mock) -> None:
+    jetzt = datetime.fromisoformat("2026-12-08T12:00:00+01:00").timestamp()
+    aioclient_mock.get(
+        "https://api.open-meteo.com/v1/forecast",
+        json={"minutely_15": {"time": [jetzt - 900, jetzt, jetzt + 900], "shortwave_radiation": [80.0, 100.0, 120.0]}},
+    )
+    hass.config.latitude = 48.123456
+    hass.config.longitude = 11.987654
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    freezer.move_to("2026-12-08 12:00:00+01:00")
+    _licht(hass, 80)
+    entry = MockConfigEntry(domain=DOMAIN, title="Adaptives Licht Zimmer", data={"licht": LICHT}, options={})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    aussen = hass.states.get("sensor.adaptives_licht_zimmer_aussenhelligkeit")
+    assert aussen.attributes["quelle"] == "open-meteo"
+    assert aussen.state == "12000"                           # 100 W/m2 mal 120
+    # der Standort geht nur auf zwei Nachkommastellen gerundet hinaus
+    url = str(aioclient_mock.mock_calls[0][1])
+    assert "latitude=48.12" in url and "48.123" not in url
+    assert "longitude=11.99" in url
+
+
+async def test_einrichtung(hass: HomeAssistant) -> None:
+    hass.states.async_set(LICHT, "on", {"friendly_name": "Zimmer", "brightness": 100})
+    r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    assert r["type"] == "form"
+    r = await hass.config_entries.flow.async_configure(
+        r["flow_id"],
+        {"licht": LICHT, "web": True, "abend_von": "19:30:00", "abend_bis": "22:00:00",
+         "morgen": "04:00:00", "minimum": 5, "lernen": True},
+    )
+    assert r["type"] == "create_entry"
+    assert r["title"] == "Adaptives Licht Zimmer"
+    assert r["data"] == {"licht": LICHT}
+    await hass.async_block_till_done()
+    assert hass.states.get(SCHALTER) is not None

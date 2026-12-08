@@ -1,0 +1,30 @@
+"""Feste Werte der Integration."""
+DOMAIN = "adaptives_licht"
+
+CONF_LICHT = "licht"
+CONF_LUX_SENSOR = "lux_sensor"
+CONF_WEB = "web"
+CONF_ABEND_VON = "abend_von"
+CONF_ABEND_BIS = "abend_bis"
+CONF_MORGEN = "morgen"
+CONF_MINIMUM = "minimum"
+CONF_LERNEN = "lernen"
+
+STANDARD = {
+    CONF_WEB: True,
+    CONF_ABEND_VON: "19:30:00",
+    CONF_ABEND_BIS: "22:00:00",
+    CONF_MORGEN: "04:00:00",
+    CONF_MINIMUM: 5,
+    CONF_LERNEN: True,
+}
+
+TAKT_S = 30                 # so oft wird neu gerechnet
+GLAETTEN_S = 180            # Zeitkonstante fuer die Aussenhelligkeit (Wolken sollen nicht flackern)
+SCHWELLE = 2                # erst ab so vielen Prozentpunkten wird die Lampe nachgestellt
+SCHRITT_MAX = 10            # hoechstens so viele Prozentpunkte je Takt
+UEBERGANG_S = 4             # so weich stellt die Lampe nach
+RUHE_S = 3                  # so lange muss eine Handverstellung stehen, bevor sie gelernt wird
+SENSOR_ALT_S = 3600         # aelter als das: der Lux-Sensor gilt als ausgefallen
+WEB_ABSTAND_S = 600         # hoechstens so oft wird Open-Meteo gefragt
+LUX_JE_WATT = 120           # Tageslicht: rund 120 Lux je W/m2 Globalstrahlung

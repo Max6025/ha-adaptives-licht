@@ -1,0 +1,65 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Adaptives Licht",
+        "description": "Die Lampe gleicht das Tageslicht aus, damit es im Raum immer etwa gleich hell ist – abends etwas gemütlicher.",
+        "data": {
+          "licht": "Lampe",
+          "lux_sensor": "Lux-Sensor draußen (z. B. Wetterstation)",
+          "web": "Ohne Sensor oder bei Ausfall: Open-Meteo im Internet fragen",
+          "abend_von": "Abend beginnt (ab hier wird es gemütlicher)",
+          "abend_bis": "Abend ganz erreicht",
+          "morgen": "Morgens wieder volle Helligkeit ab",
+          "minimum": "Kleinste Helligkeit der Lampe",
+          "lernen": "Aus dem Verstellen von Hand lernen"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Für diese Lampe gibt es schon einen Eintrag."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Adaptives Licht",
+        "data": {
+          "lux_sensor": "Lux-Sensor draußen (z. B. Wetterstation)",
+          "web": "Ohne Sensor oder bei Ausfall: Open-Meteo im Internet fragen",
+          "abend_von": "Abend beginnt (ab hier wird es gemütlicher)",
+          "abend_bis": "Abend ganz erreicht",
+          "morgen": "Morgens wieder volle Helligkeit ab",
+          "minimum": "Kleinste Helligkeit der Lampe",
+          "lernen": "Aus dem Verstellen von Hand lernen"
+        }
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "automatik": {
+        "name": "Automatik"
+      }
+    },
+    "number": {
+      "tag": {
+        "name": "Helligkeit tagsüber (bei Dunkelheit draußen)"
+      },
+      "abend": {
+        "name": "Helligkeit spät abends"
+      },
+      "lux_100": {
+        "name": "Außenhelligkeit, die die Lampe ganz ersetzt"
+      }
+    },
+    "sensor": {
+      "aussen": {
+        "name": "Außenhelligkeit"
+      },
+      "soll": {
+        "name": "Soll-Helligkeit"
+      }
+    }
+  }
+}

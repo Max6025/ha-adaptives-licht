@@ -1,0 +1,65 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Adaptive light",
+        "description": "The lamp compensates daylight so the room stays about equally bright – a bit cosier in the evening.",
+        "data": {
+          "licht": "Light",
+          "lux_sensor": "Outdoor illuminance sensor (e.g. weather station)",
+          "web": "Without a sensor or when it fails: ask Open-Meteo",
+          "abend_von": "Evening starts (light gets cosier from here)",
+          "abend_bis": "Evening fully reached",
+          "morgen": "Full brightness again in the morning from",
+          "minimum": "Lowest lamp brightness",
+          "lernen": "Learn from manual changes"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This light is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Adaptive light",
+        "data": {
+          "lux_sensor": "Outdoor illuminance sensor (e.g. weather station)",
+          "web": "Without a sensor or when it fails: ask Open-Meteo",
+          "abend_von": "Evening starts (light gets cosier from here)",
+          "abend_bis": "Evening fully reached",
+          "morgen": "Full brightness again in the morning from",
+          "minimum": "Lowest lamp brightness",
+          "lernen": "Learn from manual changes"
+        }
+      }
+    }
+  },
+  "entity": {
+    "switch": {
+      "automatik": {
+        "name": "Automatic"
+      }
+    },
+    "number": {
+      "tag": {
+        "name": "Brightness by day (when dark outside)"
+      },
+      "abend": {
+        "name": "Brightness late evening"
+      },
+      "lux_100": {
+        "name": "Outdoor illuminance replacing the lamp"
+      }
+    },
+    "sensor": {
+      "aussen": {
+        "name": "Outdoor illuminance"
+      },
+      "soll": {
+        "name": "Target brightness"
+      }
+    }
+  }
+}

@@ -1,0 +1,238 @@
+"""Der Regler: rechnet im Takt die Soll-Helligkeit und stellt die Lampe nach, solange die Automatik an ist."""
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import asdict, replace
+from datetime import datetime, time, timedelta
+import logging
+import time as zeit
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import ATTR_ENTITY_ID, STATE_OFF, STATE_ON
+from homeassistant.core import CALLBACK_TYPE, Context, Event, HomeAssistant, callback
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_state_change_event,
+    async_track_time_interval,
+)
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    CONF_ABEND_BIS,
+    CONF_ABEND_VON,
+    CONF_LERNEN,
+    CONF_LICHT,
+    CONF_LUX_SENSOR,
+    CONF_MINIMUM,
+    CONF_MORGEN,
+    CONF_WEB,
+    DOMAIN,
+    GLAETTEN_S,
+    RUHE_S,
+    SCHRITT_MAX,
+    SCHWELLE,
+    STANDARD,
+    TAKT_S,
+    UEBERGANG_S,
+)
+from .kurve import Ergebnis, Werte, Zeiten, lernen, rechnen
+from .quelle import Aussenlicht
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _uhrzeit(text: str) -> time:
+    teile = [int(x) for x in str(text).split(":")]
+    return time(*(teile + [0, 0])[:3])
+
+
+def _prozent(zustand) -> int | None:
+    """Helligkeit eines Licht-Zustands in Prozent, None wenn aus oder unbekannt."""
+    if zustand is None or zustand.state != STATE_ON:
+        return None
+    hell = zustand.attributes.get("brightness")
+    if hell is None:
+        return None
+    return max(1, round(hell / 255 * 100))
+
+
+class Regler:
+    """Haelt den Zustand einer geregelten Lampe."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.hass = hass
+        self.entry = entry
+        wahl = {**STANDARD, **entry.options}
+        self.licht: str = entry.data[CONF_LICHT]
+        self.lernen_an: bool = bool(wahl[CONF_LERNEN])
+        self.zeiten = Zeiten(
+            abend_von=_uhrzeit(wahl[CONF_ABEND_VON]),
+            abend_bis=_uhrzeit(wahl[CONF_ABEND_BIS]),
+            morgen=_uhrzeit(wahl[CONF_MORGEN]),
+            minimum=float(wahl[CONF_MINIMUM]),
+        )
+        self.quelle = Aussenlicht(hass, wahl.get(CONF_LUX_SENSOR) or None, bool(wahl[CONF_WEB]))
+        self.werte = Werte()
+        self.aktiv = False
+        self.lux: float | None = None           # geglaettet
+        self.lux_quelle = ""
+        self.ergebnis: Ergebnis | None = None
+        self.gelernt = ""                        # was zuletzt gelernt wurde, als Text
+        self._speicher: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
+        self._hoerer: list[Callable[[], None]] = []
+        self._abbau: list[CALLBACK_TYPE] = []
+        self._befehl: int | None = None          # zuletzt gestellte Helligkeit
+        self._befehl_um = 0.0
+        self._eigen_bis = 0.0                    # bis dahin stammen Meldungen der Lampe von uns
+        self._eigene: set[str] = set()           # Kontexte unserer eigenen Befehle
+        self._hand: CALLBACK_TYPE | None = None  # wartende Handverstellung
+
+    # ---------- Aufbau ----------
+    async def starten(self) -> None:
+        alt = await self._speicher.async_load() or {}
+        try:
+            self.werte = Werte(**{k: float(v) for k, v in (alt.get("werte") or {}).items()})
+        except (TypeError, ValueError):
+            self.werte = Werte()
+        zustand = self.hass.states.get(self.licht)
+        self.aktiv = bool(alt.get("aktiv")) and zustand is not None and zustand.state == STATE_ON
+        self._befehl = _prozent(zustand)
+        self._abbau.append(async_track_state_change_event(self.hass, [self.licht], self._licht_geaendert))
+        self._abbau.append(async_track_time_interval(self.hass, self._takt, timedelta(seconds=TAKT_S)))
+        await self._takt()
+
+    async def beenden(self) -> None:
+        for weg in self._abbau:
+            weg()
+        self._abbau.clear()
+        if self._hand:
+            self._hand()
+            self._hand = None
+
+    def anmelden(self, hoerer: Callable[[], None]) -> Callable[[], None]:
+        self._hoerer.append(hoerer)
+        return lambda: self._hoerer.remove(hoerer)
+
+    @callback
+    def _melden(self) -> None:
+        for hoerer in list(self._hoerer):
+            hoerer()
+
+    def _sichern(self) -> None:
+        self._speicher.async_delay_save(lambda: {"werte": asdict(self.werte), "aktiv": self.aktiv}, 2)
+
+    # ---------- Bedienung ----------
+    async def einschalten(self) -> None:
+        self.aktiv = True
+        self.lux = None                          # frisch messen, nicht den geglaetteten Altwert nehmen
+        self._sichern()
+        await self._takt(sofort=True)
+        self._melden()
+
+    async def ausschalten(self) -> None:
+        self.aktiv = False
+        self._sichern()
+        self._melden()
+
+    def wert_setzen(self, name: str, wert: float) -> None:
+        self.werte = replace(self.werte, **{name: float(wert)})
+        self._sichern()
+        self.hass.async_create_task(self._takt())
+
+    # ---------- Regeln ----------
+    def _jetzt(self) -> datetime:
+        return dt_util.now()
+
+    async def _takt(self, _jetzt: datetime | None = None, sofort: bool = False) -> None:
+        lux, self.lux_quelle = await self.quelle.aktuell()
+        if self.lux is None or sofort:
+            self.lux = lux
+        else:
+            self.lux += (lux - self.lux) * min(1.0, TAKT_S / GLAETTEN_S)
+        self.ergebnis = rechnen(self.werte, self.zeiten, self.lux, self._jetzt().time())
+        self._melden()
+        if not self.aktiv or self._hand is not None:
+            return
+        zustand = self.hass.states.get(self.licht)
+        if zustand is None or zustand.state not in (STATE_ON, STATE_OFF):
+            return
+        soll = max(1, round(self.ergebnis.lampe))
+        ist = _prozent(zustand)
+        if ist is None:
+            if not sofort:
+                return                           # Lampe aus: nur beim Einschalten der Automatik anmachen
+            await self._stellen(soll, 1)
+            return
+        basis = self._befehl if self._befehl is not None else ist
+        if sofort:
+            await self._stellen(soll, 2)
+            return
+        if abs(soll - basis) < SCHWELLE or zeit.monotonic() - self._befehl_um < TAKT_S - 1:
+            return
+        schritt = max(-SCHRITT_MAX, min(SCHRITT_MAX, soll - basis))
+        await self._stellen(basis + schritt, UEBERGANG_S)
+
+    async def _stellen(self, prozent: int, uebergang: float) -> None:
+        kontext = Context()
+        self._eigene.add(kontext.id)
+        if len(self._eigene) > 20:
+            self._eigene.pop()
+        self._befehl = int(prozent)
+        self._befehl_um = zeit.monotonic()
+        self._eigen_bis = zeit.monotonic() + uebergang + 4
+        await self.hass.services.async_call(
+            "light",
+            "turn_on",
+            {ATTR_ENTITY_ID: self.licht, "brightness_pct": int(prozent), "transition": uebergang},
+            blocking=False,
+            context=kontext,
+        )
+
+    # ---------- die Lampe meldet sich ----------
+    @callback
+    def _licht_geaendert(self, event: Event) -> None:
+        neu = event.data.get("new_state")
+        if neu is None or not self.aktiv:
+            if neu is not None:
+                self._befehl = _prozent(neu)
+            return
+        if neu.state == STATE_OFF:
+            # Lampe aus (egal wodurch): die Automatik ist damit beendet
+            self.hass.async_create_task(self.ausschalten())
+            return
+        ist = _prozent(neu)
+        if ist is None:
+            return
+        if neu.context.id in self._eigene or zeit.monotonic() < self._eigen_bis:
+            return
+        if self._befehl is not None and abs(ist - self._befehl) < 3:
+            return
+        if neu.context.parent_id is not None:
+            # eine andere Automation hat gestellt: hinnehmen, die Regelung zieht von dort aus weiter
+            self._befehl = ist
+            return
+        # von Hand verstellt (Taster oder Regler im Dashboard): warten, bis die Helligkeit steht
+        if self._hand:
+            self._hand()
+        self._hand = async_call_later(self.hass, RUHE_S, self._hand_fertig)
+
+    @callback
+    def _hand_fertig(self, _jetzt: datetime) -> None:
+        self._hand = None
+        ist = _prozent(self.hass.states.get(self.licht))
+        if ist is None or not self.aktiv:
+            return
+        self._befehl = ist
+        self._befehl_um = zeit.monotonic()
+        if not self.lernen_an or self.lux is None:
+            return
+        neu = lernen(self.werte, self.zeiten, self.lux, self._jetzt().time(), ist)
+        if neu is None:
+            return
+        self.werte, name = neu
+        self.gelernt = f"{self._jetzt().strftime('%d.%m. %H:%M')}: {name} = {getattr(self.werte, name):g} (Lampe von Hand auf {ist} %)"
+        _LOGGER.info("Adaptives Licht %s hat gelernt: %s", self.licht, self.gelernt)
+        self.ergebnis = rechnen(self.werte, self.zeiten, self.lux, self._jetzt().time())
+        self._sichern()
+        self._melden()
