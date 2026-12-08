@@ -46,4 +46,5 @@ class Soll(ReglerEntity, SensorEntity):
             "ziel_bei_dunkelheit": round(e.ziel, 1),
             "tageslicht_uebernimmt": round(e.tageslicht, 1),
             "abendanteil": round(e.abendanteil, 2),
+            "stufe": "arbeiten" if self.regler.arbeit else "gemütlich",
         }

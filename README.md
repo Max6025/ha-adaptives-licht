@@ -10,10 +10,15 @@ Lampe [%] = Ziel(Uhrzeit) − 100 · Außenhelligkeit [lx] / lux_100
 ```
 
 - **Ziel** ist die Lampenhelligkeit bei Dunkelheit: tagsüber der Wert „Helligkeit tagsüber“, spät abends
-  „Helligkeit spät abends“, dazwischen ein weicher Übergang (Zeiten einstellbar, Standard 19:30–22:00,
+  „spät abends“, dazwischen ein weicher Übergang (Zeiten einstellbar, Standard 19:30–22:00,
   ab 04:00 wieder Tag).
 - **lux_100** ist die Außenhelligkeit, die so viel Licht in den Raum bringt wie die Lampe bei 100 %.
 - Die Lampe geht nie unter die eingestellte kleinste Helligkeit und nie von selbst aus.
+
+**Arbeitslicht:** In den Einstellungen lässt sich eine Entität angeben (Helfer, Binärsensor oder
+Schalter). Solange sie an ist, gelten statt der gemütlichen Werte die helleren „Helligkeit beim
+Arbeiten“ (tagsüber / spät abends). Beim Wechsel läuft die Lampe in den gewohnten kleinen Schritten
+zur anderen Stufe. Gelernt wird jeweils die Stufe, die gerade gilt.
 
 Die Außenhelligkeit kommt vom eigenen Lux-Sensor (z. B. Wetterstation). Fehlt er oder fällt er aus, fragt
 die Integration kostenlos und ohne Konto [Open-Meteo](https://open-meteo.com) nach der Globalstrahlung
@@ -35,11 +40,11 @@ Sonnenstand.
 | Entität | Bedeutung |
 |---|---|
 | Schalter „Automatik“ | Regelung an/aus; Attribut `zuletzt_gelernt` |
-| Zahl „Helligkeit tagsüber (bei Dunkelheit draußen)“ | Ziel am Tag in % |
-| Zahl „Helligkeit spät abends“ | Ziel am späten Abend in % |
+| Zahlen „Helligkeit gemütlich, tagsüber / spät abends“ | Ziel in %, wenn nicht gearbeitet wird |
+| Zahlen „Helligkeit beim Arbeiten, tagsüber / spät abends“ | Ziel in % bei Arbeitslicht |
 | Zahl „Außenhelligkeit, die die Lampe ganz ersetzt“ | `lux_100` in lx |
 | Sensor „Außenhelligkeit“ | geglätteter Wert, Attribut `quelle` (sensor / open-meteo / sonnenstand) |
-| Sensor „Soll-Helligkeit“ | was die Lampe jetzt haben soll, auch wenn die Automatik aus ist |
+| Sensor „Soll-Helligkeit“ | was die Lampe jetzt haben soll, auch wenn die Automatik aus ist; Attribut `stufe` (gemütlich / arbeiten) |
 
 ## Tests
 

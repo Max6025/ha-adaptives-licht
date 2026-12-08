@@ -133,7 +133,7 @@ async def test_von_hand_verstellt_wird_gelernt(hass: HomeAssistant, freezer) -> 
     await _weiter(hass, freezer, 4)
     assert regler.werte.abend == 25
     assert regler.werte.tag == 100
-    assert hass.states.get("number.adaptives_licht_zimmer_helligkeit_spat_abends").state == "25.0"
+    assert hass.states.get("number.adaptives_licht_zimmer_helligkeit_gemutlich_spat_abends").state == "25.0"
     assert "abend = 25" in hass.states.get(SCHALTER).attributes["zuletzt_gelernt"]
     assert hass.states.get(SCHALTER).state == "on"           # die Automatik bleibt an
     await _weiter(hass, freezer, 120)
@@ -216,3 +216,36 @@ async def test_einrichtung(hass: HomeAssistant) -> None:
     assert r["data"] == {"licht": LICHT}
     await hass.async_block_till_done()
     assert hass.states.get(SCHALTER) is not None
+
+
+async def test_arbeitslicht_ist_heller_und_lernt_getrennt(hass: HomeAssistant, freezer) -> None:
+    hass.states.async_set("input_boolean.arbeit", "off")
+    _, regler = await _aufbau(hass, freezer, uhr="23:00", lux=0, prozent=40, optionen={"arbeit_entitaet": "input_boolean.arbeit"})
+    regler.wert_setzen("arbeit", 90)
+    regler.wert_setzen("arbeit_abend", 60)
+    rufe = async_mock_service(hass, "light", "turn_on")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
+    _licht(hass, 40, rufe[0].context)
+    await hass.async_block_till_done()
+    assert rufe[0].data["brightness_pct"] == 40             # gemuetlich, spaet abends
+    soll = "sensor.adaptives_licht_zimmer_soll_helligkeit"
+    assert hass.states.get(soll).attributes["stufe"] == "gemütlich"
+    hass.states.async_set("input_boolean.arbeit", "on")      # jetzt wird gearbeitet
+    await hass.async_block_till_done()
+    assert hass.states.get(soll).state == "60"
+    assert hass.states.get(soll).attributes["stufe"] == "arbeiten"
+    for _ in range(6):
+        await _weiter(hass, freezer, 30)
+        if len(rufe) > 1:
+            _licht(hass, rufe[-1].data["brightness_pct"], rufe[-1].context)
+    werte = [r.data["brightness_pct"] for r in rufe]
+    assert werte[-1] == 60 and werte[1] == 50                # in Schritten von hoechstens 10 hinauf
+    await _weiter(hass, freezer, 10)
+    _licht(hass, 70)                                         # beim Arbeiten von Hand heller gestellt
+    await hass.async_block_till_done()
+    await _weiter(hass, freezer, 4)
+    assert regler.werte.arbeit_abend == 70                   # gelernt wird die Arbeitsstufe ...
+    assert regler.werte.abend == 40                          # ... die gemuetliche bleibt
+    hass.states.async_set("input_boolean.arbeit", "off")
+    await hass.async_block_till_done()
+    assert hass.states.get(soll).state == "40"

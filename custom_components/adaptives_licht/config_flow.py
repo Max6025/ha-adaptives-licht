@@ -10,6 +10,7 @@ from homeassistant.helpers import selector
 from .const import (
     CONF_ABEND_BIS,
     CONF_ABEND_VON,
+    CONF_ARBEIT,
     CONF_LERNEN,
     CONF_LICHT,
     CONF_LUX_SENSOR,
@@ -27,6 +28,9 @@ def _wahl_schema(wahl: dict) -> dict:
             selector.EntitySelectorConfig(domain="sensor", device_class="illuminance")
         ),
         vol.Required(CONF_WEB, default=wahl[CONF_WEB]): selector.BooleanSelector(),
+        vol.Optional(CONF_ARBEIT, description={"suggested_value": wahl.get(CONF_ARBEIT)}): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=["input_boolean", "binary_sensor", "switch"])
+        ),
         vol.Required(CONF_ABEND_VON, default=wahl[CONF_ABEND_VON]): selector.TimeSelector(),
         vol.Required(CONF_ABEND_BIS, default=wahl[CONF_ABEND_BIS]): selector.TimeSelector(),
         vol.Required(CONF_MORGEN, default=wahl[CONF_MORGEN]): selector.TimeSelector(),

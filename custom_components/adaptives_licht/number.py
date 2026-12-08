@@ -11,6 +11,8 @@ from .kurve import LUX_100_MAX, LUX_100_MIN
 ZAHLEN = [
     ("tag", 1, 100, 1, PERCENTAGE, "mdi:white-balance-sunny"),
     ("abend", 1, 100, 1, PERCENTAGE, "mdi:weather-night"),
+    ("arbeit", 1, 100, 1, PERCENTAGE, "mdi:desk-lamp"),
+    ("arbeit_abend", 1, 100, 1, PERCENTAGE, "mdi:desk-lamp-on"),
     ("lux_100", LUX_100_MIN, LUX_100_MAX, 100, LIGHT_LUX, "mdi:window-open-variant"),
 ]
 

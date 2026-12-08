@@ -21,6 +21,7 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CONF_ABEND_BIS,
     CONF_ABEND_VON,
+    CONF_ARBEIT,
     CONF_LERNEN,
     CONF_LICHT,
     CONF_LUX_SENSOR,
@@ -73,6 +74,7 @@ class Regler:
             minimum=float(wahl[CONF_MINIMUM]),
         )
         self.quelle = Aussenlicht(hass, wahl.get(CONF_LUX_SENSOR) or None, bool(wahl[CONF_WEB]))
+        self.arbeit_entitaet: str | None = wahl.get(CONF_ARBEIT) or None
         self.werte = Werte()
         self.aktiv = False
         self.lux: float | None = None           # geglaettet
@@ -99,6 +101,10 @@ class Regler:
         self.aktiv = bool(alt.get("aktiv")) and zustand is not None and zustand.state == STATE_ON
         self._befehl = _prozent(zustand)
         self._abbau.append(async_track_state_change_event(self.hass, [self.licht], self._licht_geaendert))
+        if self.arbeit_entitaet:
+            self._abbau.append(
+                async_track_state_change_event(self.hass, [self.arbeit_entitaet], self._arbeit_geaendert)
+            )
         self._abbau.append(async_track_time_interval(self.hass, self._takt, timedelta(seconds=TAKT_S)))
         await self._takt()
 
@@ -144,13 +150,26 @@ class Regler:
     def _jetzt(self) -> datetime:
         return dt_util.now()
 
+    @property
+    def arbeit(self) -> bool:
+        """Arbeitslicht: die angegebene Entitaet ist an (es wird am PC gearbeitet, gebastelt ...)."""
+        if not self.arbeit_entitaet:
+            return False
+        zustand = self.hass.states.get(self.arbeit_entitaet)
+        return zustand is not None and zustand.state == STATE_ON
+
+    @callback
+    def _arbeit_geaendert(self, event: Event) -> None:
+        # gleich neu rechnen; die Lampe laeuft dann in den gewohnten kleinen Schritten zur neuen Stufe
+        self.hass.async_create_task(self._takt())
+
     async def _takt(self, _jetzt: datetime | None = None, sofort: bool = False) -> None:
         lux, self.lux_quelle = await self.quelle.aktuell()
         if self.lux is None or sofort:
             self.lux = lux
         else:
             self.lux += (lux - self.lux) * min(1.0, TAKT_S / GLAETTEN_S)
-        self.ergebnis = rechnen(self.werte, self.zeiten, self.lux, self._jetzt().time())
+        self.ergebnis = rechnen(self.werte, self.zeiten, self.lux, self._jetzt().time(), self.arbeit)
         self._melden()
         if not self.aktiv or self._hand is not None:
             return
@@ -227,12 +246,12 @@ class Regler:
         self._befehl_um = zeit.monotonic()
         if not self.lernen_an or self.lux is None:
             return
-        neu = lernen(self.werte, self.zeiten, self.lux, self._jetzt().time(), ist)
+        neu = lernen(self.werte, self.zeiten, self.lux, self._jetzt().time(), ist, self.arbeit)
         if neu is None:
             return
         self.werte, name = neu
         self.gelernt = f"{self._jetzt().strftime('%d.%m. %H:%M')}: {name} = {getattr(self.werte, name):g} (Lampe von Hand auf {ist} %)"
         _LOGGER.info("Adaptives Licht %s hat gelernt: %s", self.licht, self.gelernt)
-        self.ergebnis = rechnen(self.werte, self.zeiten, self.lux, self._jetzt().time())
+        self.ergebnis = rechnen(self.werte, self.zeiten, self.lux, self._jetzt().time(), self.arbeit)
         self._sichern()
         self._melden()

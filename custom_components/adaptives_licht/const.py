@@ -9,6 +9,7 @@ CONF_ABEND_BIS = "abend_bis"
 CONF_MORGEN = "morgen"
 CONF_MINIMUM = "minimum"
 CONF_LERNEN = "lernen"
+CONF_ARBEIT = "arbeit_entitaet"
 
 STANDARD = {
     CONF_WEB: True,
@@ -25,6 +26,6 @@ SCHWELLE = 2                # erst ab so vielen Prozentpunkten wird die Lampe na
 SCHRITT_MAX = 10            # hoechstens so viele Prozentpunkte je Takt
 UEBERGANG_S = 4             # so weich stellt die Lampe nach
 RUHE_S = 3                  # so lange muss eine Handverstellung stehen, bevor sie gelernt wird
-SENSOR_ALT_S = 3600         # aelter als das: der Lux-Sensor gilt als ausgefallen
+SENSOR_ALT_S = 6 * 3600     # aelter als das: der Lux-Sensor gilt als ausgefallen (nachts meldet er stundenlang 0)
 WEB_ABSTAND_S = 600         # hoechstens so oft wird Open-Meteo gefragt
 LUX_JE_WATT = 120           # Tageslicht: rund 120 Lux je W/m2 Globalstrahlung

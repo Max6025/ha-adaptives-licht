@@ -6,7 +6,8 @@ Aussenhelligkeit proportional, die Lampe liefert den Rest:
     Lampe [%] = Ziel(Uhrzeit) - 100 * Aussen-Lux / lux_100
 
 ``Ziel`` ist die Lampenhelligkeit, die bei Dunkelheit gewuenscht ist: tagsueber ``tag``, spaet
-abends ``abend`` (gemuetlicher), dazwischen ein weicher Uebergang. ``lux_100`` ist die
+abends ``abend`` (gemuetlicher), dazwischen ein weicher Uebergang. Wird gearbeitet (Arbeitslicht),
+gelten stattdessen die helleren Werte ``arbeit`` und ``arbeit_abend``. ``lux_100`` ist die
 Aussenhelligkeit, die so viel Licht in den Raum bringt wie die Lampe bei 100 %.
 
 Verstellt jemand die Lampe von Hand, wird daraus gelernt: bei Dunkelheit das Ziel der gerade
@@ -26,9 +27,11 @@ DUNKEL_BEITRAG = 5.0        # unter so vielen Prozentpunkten Tageslicht gilt es 
 class Werte:
     """Was sich lernen und in Home Assistant einstellen laesst."""
 
-    tag: float = 100.0
-    abend: float = 45.0
-    lux_100: float = 12000.0
+    tag: float = 55.0
+    abend: float = 25.0
+    lux_100: float = 25000.0
+    arbeit: float = 85.0
+    arbeit_abend: float = 55.0
 
 
 @dataclass(frozen=True)
@@ -69,21 +72,26 @@ def _begrenzen(wert: float, unten: float, oben: float) -> float:
     return max(unten, min(oben, wert))
 
 
-def rechnen(w: Werte, z: Zeiten, lux: float, jetzt: time) -> Ergebnis:
+def rechnen(w: Werte, z: Zeiten, lux: float, jetzt: time, arbeit: bool = False) -> Ergebnis:
     anteil = abendanteil(jetzt, z)
-    ziel = w.tag + anteil * (w.abend - w.tag)
+    tag, abend = (w.arbeit, w.arbeit_abend) if arbeit else (w.tag, w.abend)
+    ziel = tag + anteil * (abend - tag)
     tageslicht = 100.0 * max(0.0, lux) / w.lux_100
     lampe = _begrenzen(ziel - tageslicht, z.minimum, 100.0)
     return Ergebnis(lampe=lampe, ziel=ziel, tageslicht=tageslicht, abendanteil=anteil)
 
 
-def lernen(w: Werte, z: Zeiten, lux: float, jetzt: time, gewaehlt: float) -> tuple[Werte, str] | None:
+def lernen(
+    w: Werte, z: Zeiten, lux: float, jetzt: time, gewaehlt: float, arbeit: bool = False
+) -> tuple[Werte, str] | None:
     """Jemand hat die Lampe auf ``gewaehlt`` Prozent gestellt: Werte so aendern, dass die Rechnung das trifft.
 
     Gibt die neuen Werte und den Namen des geaenderten Wertes zurueck, oder None, wenn es nichts zu lernen gibt.
     """
-    jetzt_e = rechnen(w, z, lux, jetzt)
+    jetzt_e = rechnen(w, z, lux, jetzt, arbeit)
     gewaehlt = _begrenzen(gewaehlt, 1.0, 100.0)
+    n_tag, n_abend = ("arbeit", "arbeit_abend") if arbeit else ("tag", "abend")
+    w_tag, w_abend = getattr(w, n_tag), getattr(w, n_abend)
     if abs(gewaehlt - jetzt_e.lampe) < 1.0:
         return None
     anteil = jetzt_e.abendanteil
@@ -91,10 +99,10 @@ def lernen(w: Werte, z: Zeiten, lux: float, jetzt: time, gewaehlt: float) -> tup
     def ziel_setzen(neues_ziel: float) -> tuple[Werte, str]:
         neues_ziel = _begrenzen(neues_ziel, 1.0, 100.0)
         if anteil < 0.5:
-            tag = (neues_ziel - anteil * w.abend) / (1 - anteil)
-            return replace(w, tag=round(_begrenzen(tag, 1.0, 100.0), 1)), "tag"
-        abend = (neues_ziel - (1 - anteil) * w.tag) / anteil
-        return replace(w, abend=round(_begrenzen(abend, 1.0, 100.0), 1)), "abend"
+            tag = (neues_ziel - anteil * w_abend) / (1 - anteil)
+            return replace(w, **{n_tag: round(_begrenzen(tag, 1.0, 100.0), 1)}), n_tag
+        abend = (neues_ziel - (1 - anteil) * w_tag) / anteil
+        return replace(w, **{n_abend: round(_begrenzen(abend, 1.0, 100.0), 1)}), n_abend
 
     # dunkel draussen: die gewuenschte Helligkeit ist das Ziel dieser Tageszeit
     if jetzt_e.tageslicht < DUNKEL_BEITRAG:

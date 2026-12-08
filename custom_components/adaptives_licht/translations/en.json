@@ -12,7 +12,8 @@
           "abend_bis": "Evening fully reached",
           "morgen": "Full brightness again in the morning from",
           "minimum": "Lowest lamp brightness",
-          "lernen": "Learn from manual changes"
+          "lernen": "Learn from manual changes",
+          "arbeit_entitaet": "Work light: brighter while this entity is on"
         }
       }
     },
@@ -31,7 +32,8 @@
           "abend_bis": "Evening fully reached",
           "morgen": "Full brightness again in the morning from",
           "minimum": "Lowest lamp brightness",
-          "lernen": "Learn from manual changes"
+          "lernen": "Learn from manual changes",
+          "arbeit_entitaet": "Work light: brighter while this entity is on"
         }
       }
     }
@@ -44,13 +46,19 @@
     },
     "number": {
       "tag": {
-        "name": "Brightness by day (when dark outside)"
+        "name": "Brightness cosy, by day"
       },
       "abend": {
-        "name": "Brightness late evening"
+        "name": "Brightness cosy, late evening"
       },
       "lux_100": {
         "name": "Outdoor illuminance replacing the lamp"
+      },
+      "arbeit": {
+        "name": "Brightness working, by day"
+      },
+      "arbeit_abend": {
+        "name": "Brightness working, late evening"
       }
     },
     "sensor": {

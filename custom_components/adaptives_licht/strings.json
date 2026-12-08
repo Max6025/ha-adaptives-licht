@@ -12,7 +12,8 @@
           "abend_bis": "Abend ganz erreicht",
           "morgen": "Morgens wieder volle Helligkeit ab",
           "minimum": "Kleinste Helligkeit der Lampe",
-          "lernen": "Aus dem Verstellen von Hand lernen"
+          "lernen": "Aus dem Verstellen von Hand lernen",
+          "arbeit_entitaet": "Arbeitslicht: heller, solange diese Entität an ist"
         }
       }
     },
@@ -31,7 +32,8 @@
           "abend_bis": "Abend ganz erreicht",
           "morgen": "Morgens wieder volle Helligkeit ab",
           "minimum": "Kleinste Helligkeit der Lampe",
-          "lernen": "Aus dem Verstellen von Hand lernen"
+          "lernen": "Aus dem Verstellen von Hand lernen",
+          "arbeit_entitaet": "Arbeitslicht: heller, solange diese Entität an ist"
         }
       }
     }
@@ -44,13 +46,19 @@
     },
     "number": {
       "tag": {
-        "name": "Helligkeit tagsüber (bei Dunkelheit draußen)"
+        "name": "Helligkeit gemütlich, tagsüber"
       },
       "abend": {
-        "name": "Helligkeit spät abends"
+        "name": "Helligkeit gemütlich, spät abends"
       },
       "lux_100": {
         "name": "Außenhelligkeit, die die Lampe ganz ersetzt"
+      },
+      "arbeit": {
+        "name": "Helligkeit beim Arbeiten, tagsüber"
+      },
+      "arbeit_abend": {
+        "name": "Helligkeit beim Arbeiten, spät abends"
       }
     },
     "sensor": {

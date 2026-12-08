@@ -85,3 +85,15 @@ def test_grenzen():
     assert neu.tag >= 1
     neu, _ = lernen(W, Z, 50000, time(12), 99)               # sehr hell und Lampe fast voll
     assert neu.lux_100 <= 200000
+
+
+def test_arbeitslicht():
+    w = Werte(tag=55, abend=25, lux_100=25000, arbeit=85, arbeit_abend=55)
+    assert rechnen(w, Z, 0, time(17)).lampe == 55
+    assert rechnen(w, Z, 0, time(17), arbeit=True).lampe == 85
+    assert rechnen(w, Z, 0, time(23), arbeit=True).lampe == 55
+    assert rechnen(w, Z, 5000, time(12), arbeit=True).lampe == 65      # Tageslicht zieht auch hier ab
+    neu, name = lernen(w, Z, 0, time(17), 70, arbeit=True)
+    assert (name, neu.arbeit, neu.tag) == ("arbeit", 70, 55)
+    neu, name = lernen(w, Z, 0, time(23), 40, arbeit=True)
+    assert (name, neu.arbeit_abend, neu.abend) == ("arbeit_abend", 40, 25)
