@@ -11,6 +11,7 @@ from .const import (
     CONF_ABEND_BIS,
     CONF_ABEND_VON,
     CONF_ARBEIT,
+    CONF_AUS_BEENDET,
     CONF_HAND_BEENDET,
     CONF_LERNEN,
     CONF_LICHT,
@@ -38,6 +39,7 @@ def _wahl_schema(wahl: dict) -> dict:
         vol.Required(CONF_MINIMUM, default=wahl[CONF_MINIMUM]): selector.NumberSelector(
             selector.NumberSelectorConfig(min=1, max=50, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.BOX)
         ),
+        vol.Required(CONF_AUS_BEENDET, default=wahl[CONF_AUS_BEENDET]): selector.BooleanSelector(),
         vol.Required(CONF_HAND_BEENDET, default=wahl[CONF_HAND_BEENDET]): selector.BooleanSelector(),
         vol.Required(CONF_LERNEN, default=wahl[CONF_LERNEN]): selector.BooleanSelector(),
     }

@@ -22,6 +22,7 @@ from .const import (
     CONF_ABEND_BIS,
     CONF_ABEND_VON,
     CONF_ARBEIT,
+    CONF_AUS_BEENDET,
     CONF_HAND_BEENDET,
     CONF_LERNEN,
     CONF_LICHT,
@@ -71,6 +72,9 @@ class Regler:
         self.lernen_an: bool = bool(wahl[CONF_LERNEN])
         # Von Hand gedimmt: die Automatik endet (Max' Wunsch) - oder sie lernt daraus und regelt weiter
         self.hand_beendet: bool = bool(wahl[CONF_HAND_BEENDET])
+        # Lampe aus: die Automatik bleibt an und regelt weiter, sobald die Lampe wieder brennt (Max' Wunsch) -
+        # oder sie endet mit dem Ausschalten
+        self.aus_beendet: bool = bool(wahl[CONF_AUS_BEENDET])
         self.zeiten = Zeiten(
             abend_von=_uhrzeit(wahl[CONF_ABEND_VON]),
             abend_bis=_uhrzeit(wahl[CONF_ABEND_BIS]),
@@ -248,8 +252,11 @@ class Regler:
                 self._befehl = _prozent(neu)
             return
         if neu.state == STATE_OFF:
-            # Lampe aus (egal wodurch): die Automatik ist damit beendet
-            self.hass.async_create_task(self.ausschalten())
+            if self.aus_beendet:
+                self.hass.async_create_task(self.ausschalten())
+            else:
+                self.versatz = 0.0
+                self._melden()
             return
         ist = _prozent(neu)
         if ist is None:
@@ -257,9 +264,11 @@ class Regler:
         if neu.context.id in self._eigene or zeit.monotonic() < self._eigen_bis:
             return
         if _prozent(event.data.get("old_state")) is None:
-            # die Lampe taucht gerade erst auf (Start von Home Assistant, Geraet wieder erreichbar):
-            # das ist kein Verstellen von Hand
+            # die Lampe taucht gerade erst auf (Start von Home Assistant, Geraet wieder erreichbar) oder
+            # wurde eben eingeschaltet: das ist kein Verstellen von Hand - von hier aus weiterregeln
             self._befehl = ist if not self._uebernehmen else self._befehl
+            self._befehl_um = 0.0
+            self.hass.async_create_task(self._takt())
             return
         if self._befehl is not None and abs(ist - self._befehl) < 3:
             return

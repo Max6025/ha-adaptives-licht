@@ -14,7 +14,8 @@
           "minimum": "Lowest lamp brightness",
           "lernen": "Otherwise: learn from manual changes and keep regulating",
           "arbeit_entitaet": "Work light: brighter while this entity is on",
-          "hand_beendet": "Dimmed by hand: switch the automatic off"
+          "hand_beendet": "Dimmed by hand: switch the automatic off",
+          "aus_beendet": "Light off: switch the automatic off (otherwise it resumes when the light is on again)"
         }
       }
     },
@@ -35,7 +36,8 @@
           "minimum": "Lowest lamp brightness",
           "lernen": "Otherwise: learn from manual changes and keep regulating",
           "arbeit_entitaet": "Work light: brighter while this entity is on",
-          "hand_beendet": "Dimmed by hand: switch the automatic off"
+          "hand_beendet": "Dimmed by hand: switch the automatic off",
+          "aus_beendet": "Light off: switch the automatic off (otherwise it resumes when the light is on again)"
         }
       }
     }

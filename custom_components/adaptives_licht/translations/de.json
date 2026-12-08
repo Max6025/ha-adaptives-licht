@@ -14,7 +14,8 @@
           "minimum": "Kleinste Helligkeit der Lampe",
           "lernen": "Sonst: aus dem Verstellen von Hand lernen und weiterregeln",
           "arbeit_entitaet": "Arbeitslicht: heller, solange diese Entität an ist",
-          "hand_beendet": "Von Hand gedimmt: Automatik ausschalten"
+          "hand_beendet": "Von Hand gedimmt: Automatik ausschalten",
+          "aus_beendet": "Lampe aus: Automatik ausschalten (sonst regelt sie weiter, sobald die Lampe wieder brennt)"
         }
       }
     },
@@ -35,7 +36,8 @@
           "minimum": "Kleinste Helligkeit der Lampe",
           "lernen": "Sonst: aus dem Verstellen von Hand lernen und weiterregeln",
           "arbeit_entitaet": "Arbeitslicht: heller, solange diese Entität an ist",
-          "hand_beendet": "Von Hand gedimmt: Automatik ausschalten"
+          "hand_beendet": "Von Hand gedimmt: Automatik ausschalten",
+          "aus_beendet": "Lampe aus: Automatik ausschalten (sonst regelt sie weiter, sobald die Lampe wieder brennt)"
         }
       }
     }

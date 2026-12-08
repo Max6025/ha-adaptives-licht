@@ -112,7 +112,7 @@ async def test_nachstellen_in_kleinen_schritten(hass: HomeAssistant, freezer) ->
 
 
 async def test_lampe_aus_beendet_die_automatik(hass: HomeAssistant, freezer) -> None:
-    await _aufbau(hass, freezer)
+    await _aufbau(hass, freezer, optionen={"aus_beendet": True})
     rufe = async_mock_service(hass, "light", "turn_on")
     await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
     _licht(hass, None)
@@ -323,3 +323,25 @@ async def test_von_hand_gedimmt_beendet_die_automatik(hass: HomeAssistant, freez
     _licht(hass, 50, Context(parent_id="01JAUTOMATION"))
     await hass.async_block_till_done()
     assert hass.states.get(SCHALTER).state == "on"
+
+
+async def test_lampe_aus_und_wieder_an_die_automatik_bleibt(hass: HomeAssistant, freezer) -> None:
+    """Max am 8.12.: Wandtaster aus und wieder an - die Automatik bleibt an."""
+    await _aufbau(hass, freezer, uhr="17:00", lux=0, prozent=55)
+    rufe = async_mock_service(hass, "light", "turn_on")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
+    _licht(hass, 100, rufe[0].context)
+    await _weiter(hass, freezer, 40)
+    _licht(hass, None)                                       # am Wandtaster aus
+    await hass.async_block_till_done()
+    assert hass.states.get(SCHALTER).state == "on"
+    await _weiter(hass, freezer, 300)
+    assert len(rufe) == 1                                    # aus bleibt aus: die Automatik macht kein Licht an
+    _licht(hass, 60)                                         # wieder an (der Dimmer nimmt seine letzte Helligkeit)
+    await hass.async_block_till_done()
+    assert hass.states.get(SCHALTER).state == "on"           # kein "von Hand gedimmt"
+    for _ in range(8):
+        await _weiter(hass, freezer, 30)
+        if len(rufe) > 1:
+            _licht(hass, rufe[-1].data["brightness_pct"], rufe[-1].context)
+    assert rufe[-1].data["brightness_pct"] == 100            # und regelt von dort wieder auf den Sollwert
