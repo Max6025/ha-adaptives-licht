@@ -30,11 +30,9 @@ Sonnenstand.
 - Schalter **Automatik**: ein = die Lampe wird nachgestellt (alle 30 s geprüft, in kleinen weichen
   Schritten). Ist die Lampe aus, geht sie dabei an.
 - **Lampe aus** beendet die Automatik.
-- **Von Hand gedimmt**, während die Automatik läuft: Für jetzt gilt genau die gewählte Helligkeit (als
-  Abstand zur Rechnung, bis die Automatik endet oder die Stufe wechselt). Der gemerkte Wert rückt dabei
-  nur 30 % auf die Wahl zu – ein gleitender Durchschnitt, den ein einzelnes Verstellen (auch bis zum
-  Anschlag) nicht umwirft. Bei Dunkelheit lernt das Ziel der Tageszeit, bei Tageslicht `lux_100`.
-  Die Automatik bleibt an. (Lernen abschaltbar in den Einstellungen.)
+- **Von Hand gedimmt** (Taster, Regler im Dashboard), während die Automatik läuft: Die Automatik schaltet
+  sich aus, die Lampe bleibt, wo sie hingestellt wurde. In den Einstellungen lässt sich das umstellen –
+  dann gilt die Wahl für die Sitzung, der gemerkte Wert rückt 30 % nach, und die Automatik regelt weiter.
 - Nach einem Neustart von Home Assistant bleibt die Lampe, wo sie ist.
 - Stellt eine andere Automation die Lampe, wird nichts gelernt; die Regelung zieht von dort aus weiter.
 

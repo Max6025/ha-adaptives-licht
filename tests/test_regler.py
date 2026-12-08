@@ -123,7 +123,7 @@ async def test_lampe_aus_beendet_die_automatik(hass: HomeAssistant, freezer) -> 
 
 
 async def test_von_hand_verstellt_wird_gelernt(hass: HomeAssistant, freezer) -> None:
-    _, regler = await _aufbau(hass, freezer, uhr="23:00", lux=0, prozent=60)
+    _, regler = await _aufbau(hass, freezer, uhr="23:00", lux=0, prozent=60, optionen={"hand_beendet": False})
     rufe = async_mock_service(hass, "light", "turn_on")
     await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
     _licht(hass, 40, rufe[0].context)
@@ -221,7 +221,7 @@ async def test_einrichtung(hass: HomeAssistant) -> None:
 
 async def test_arbeitslicht_ist_heller_und_lernt_getrennt(hass: HomeAssistant, freezer) -> None:
     hass.states.async_set("input_boolean.arbeit", "off")
-    _, regler = await _aufbau(hass, freezer, uhr="23:00", lux=0, prozent=40, optionen={"arbeit_entitaet": "input_boolean.arbeit"})
+    _, regler = await _aufbau(hass, freezer, uhr="23:00", lux=0, prozent=40, optionen={"arbeit_entitaet": "input_boolean.arbeit", "hand_beendet": False})
     regler.wert_setzen("arbeit", 90)
     regler.wert_setzen("arbeit_abend", 60)
     rufe = async_mock_service(hass, "light", "turn_on")
@@ -255,7 +255,7 @@ async def test_arbeitslicht_ist_heller_und_lernt_getrennt(hass: HomeAssistant, f
 
 async def test_bis_zum_anschlag_gedimmt_wirft_den_wert_nicht_um(hass: HomeAssistant, freezer) -> None:
     """Max am 8.12.: einmal ganz hoch, einmal ganz runter gedimmt - danach stand der Tageswert auf 1 %."""
-    _, regler = await _aufbau(hass, freezer, uhr="17:00", lux=0, prozent=55)
+    _, regler = await _aufbau(hass, freezer, uhr="17:00", lux=0, prozent=55, optionen={"hand_beendet": False})
     regler.wert_setzen("tag", 55)
     rufe = async_mock_service(hass, "light", "turn_on")
     await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
@@ -279,7 +279,7 @@ async def test_bis_zum_anschlag_gedimmt_wirft_den_wert_nicht_um(hass: HomeAssist
 
 
 async def test_neustart_laesst_die_lampe_wo_sie_ist(hass: HomeAssistant, freezer) -> None:
-    entry, regler = await _aufbau(hass, freezer, uhr="17:00", lux=0, prozent=55)
+    entry, regler = await _aufbau(hass, freezer, uhr="17:00", lux=0, prozent=55, optionen={"hand_beendet": False})
     rufe = async_mock_service(hass, "light", "turn_on")
     await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
     _licht(hass, 100, rufe[0].context)
@@ -300,3 +300,26 @@ async def test_neustart_laesst_die_lampe_wo_sie_ist(hass: HomeAssistant, freezer
     assert len(rufe) == anzahl                               # nichts gestellt: die Lampe bleibt bei 20 %
     assert entry.runtime_data.werte == werte_vorher          # und das Auftauchen der Lampe ist kein Lernen
     assert hass.states.get("sensor.adaptives_licht_zimmer_soll_helligkeit").state == "20"
+
+
+async def test_von_hand_gedimmt_beendet_die_automatik(hass: HomeAssistant, freezer) -> None:
+    """Max am 8.12.: Dimme ich, waehrend die Automatik an ist, geht die Automatik aus."""
+    _, regler = await _aufbau(hass, freezer, uhr="17:00", lux=0, prozent=55)
+    rufe = async_mock_service(hass, "light", "turn_on")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
+    _licht(hass, 100, rufe[0].context)
+    await _weiter(hass, freezer, 10)
+    assert hass.states.get(SCHALTER).state == "on"
+    _licht(hass, 30)                                         # am Taster gedimmt (Meldung vom Geraet)
+    await hass.async_block_till_done()
+    assert hass.states.get(SCHALTER).state == "off"          # sofort aus
+    assert regler.werte.tag == 100                           # nichts gelernt
+    await _weiter(hass, freezer, 300)
+    assert len(rufe) == 1                                    # und die Lampe bleibt, wo sie hingestellt wurde
+    # eine andere Automation beendet sie nicht
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
+    _licht(hass, 100, rufe[-1].context)
+    await _weiter(hass, freezer, 10)
+    _licht(hass, 50, Context(parent_id="01JAUTOMATION"))
+    await hass.async_block_till_done()
+    assert hass.states.get(SCHALTER).state == "on"

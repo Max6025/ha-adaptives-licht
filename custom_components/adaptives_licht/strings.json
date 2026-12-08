@@ -12,8 +12,9 @@
           "abend_bis": "Abend ganz erreicht",
           "morgen": "Morgens wieder volle Helligkeit ab",
           "minimum": "Kleinste Helligkeit der Lampe",
-          "lernen": "Aus dem Verstellen von Hand lernen",
-          "arbeit_entitaet": "Arbeitslicht: heller, solange diese Entität an ist"
+          "lernen": "Sonst: aus dem Verstellen von Hand lernen und weiterregeln",
+          "arbeit_entitaet": "Arbeitslicht: heller, solange diese Entität an ist",
+          "hand_beendet": "Von Hand gedimmt: Automatik ausschalten"
         }
       }
     },
@@ -32,8 +33,9 @@
           "abend_bis": "Abend ganz erreicht",
           "morgen": "Morgens wieder volle Helligkeit ab",
           "minimum": "Kleinste Helligkeit der Lampe",
-          "lernen": "Aus dem Verstellen von Hand lernen",
-          "arbeit_entitaet": "Arbeitslicht: heller, solange diese Entität an ist"
+          "lernen": "Sonst: aus dem Verstellen von Hand lernen und weiterregeln",
+          "arbeit_entitaet": "Arbeitslicht: heller, solange diese Entität an ist",
+          "hand_beendet": "Von Hand gedimmt: Automatik ausschalten"
         }
       }
     }

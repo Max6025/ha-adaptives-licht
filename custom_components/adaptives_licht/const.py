@@ -10,6 +10,7 @@ CONF_MORGEN = "morgen"
 CONF_MINIMUM = "minimum"
 CONF_LERNEN = "lernen"
 CONF_ARBEIT = "arbeit_entitaet"
+CONF_HAND_BEENDET = "hand_beendet"
 
 STANDARD = {
     CONF_WEB: True,
@@ -18,6 +19,7 @@ STANDARD = {
     CONF_MORGEN: "04:00:00",
     CONF_MINIMUM: 5,
     CONF_LERNEN: True,
+    CONF_HAND_BEENDET: True,
 }
 
 TAKT_S = 30                 # so oft wird neu gerechnet

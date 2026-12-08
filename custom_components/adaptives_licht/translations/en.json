@@ -12,8 +12,9 @@
           "abend_bis": "Evening fully reached",
           "morgen": "Full brightness again in the morning from",
           "minimum": "Lowest lamp brightness",
-          "lernen": "Learn from manual changes",
-          "arbeit_entitaet": "Work light: brighter while this entity is on"
+          "lernen": "Otherwise: learn from manual changes and keep regulating",
+          "arbeit_entitaet": "Work light: brighter while this entity is on",
+          "hand_beendet": "Dimmed by hand: switch the automatic off"
         }
       }
     },
@@ -32,8 +33,9 @@
           "abend_bis": "Evening fully reached",
           "morgen": "Full brightness again in the morning from",
           "minimum": "Lowest lamp brightness",
-          "lernen": "Learn from manual changes",
-          "arbeit_entitaet": "Work light: brighter while this entity is on"
+          "lernen": "Otherwise: learn from manual changes and keep regulating",
+          "arbeit_entitaet": "Work light: brighter while this entity is on",
+          "hand_beendet": "Dimmed by hand: switch the automatic off"
         }
       }
     }

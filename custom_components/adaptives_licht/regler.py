@@ -22,6 +22,7 @@ from .const import (
     CONF_ABEND_BIS,
     CONF_ABEND_VON,
     CONF_ARBEIT,
+    CONF_HAND_BEENDET,
     CONF_LERNEN,
     CONF_LICHT,
     CONF_LUX_SENSOR,
@@ -68,6 +69,8 @@ class Regler:
         wahl = {**STANDARD, **entry.options}
         self.licht: str = entry.data[CONF_LICHT]
         self.lernen_an: bool = bool(wahl[CONF_LERNEN])
+        # Von Hand gedimmt: die Automatik endet (Max' Wunsch) - oder sie lernt daraus und regelt weiter
+        self.hand_beendet: bool = bool(wahl[CONF_HAND_BEENDET])
         self.zeiten = Zeiten(
             abend_von=_uhrzeit(wahl[CONF_ABEND_VON]),
             abend_bis=_uhrzeit(wahl[CONF_ABEND_BIS]),
@@ -264,7 +267,13 @@ class Regler:
             # eine andere Automation hat gestellt: hinnehmen, die Regelung zieht von dort aus weiter
             self._befehl = ist
             return
-        # von Hand verstellt (Taster oder Regler im Dashboard): warten, bis die Helligkeit steht
+        # von Hand verstellt (Taster oder Regler im Dashboard)
+        if self.hand_beendet:
+            # wer selbst dimmt, will selbst bestimmen: die Automatik ist damit beendet, die Lampe bleibt
+            self._befehl = ist
+            self.hass.async_create_task(self.ausschalten())
+            return
+        # sonst: warten, bis die Helligkeit steht, und daraus lernen
         if self._hand:
             self._hand()
         self._hand = async_call_later(self.hass, RUHE_S, self._hand_fertig)
