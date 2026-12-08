@@ -122,6 +122,8 @@ class Regler:
         if self._hand:
             self._hand()
             self._hand = None
+        # was noch nicht geschrieben ist (das Speichern laeuft verzoegert), jetzt festhalten
+        await self._speicher.async_save({"werte": asdict(self.werte), "aktiv": self.aktiv})
 
     def anmelden(self, hoerer: Callable[[], None]) -> Callable[[], None]:
         self._hoerer.append(hoerer)
@@ -250,6 +252,11 @@ class Regler:
         if ist is None:
             return
         if neu.context.id in self._eigene or zeit.monotonic() < self._eigen_bis:
+            return
+        if _prozent(event.data.get("old_state")) is None:
+            # die Lampe taucht gerade erst auf (Start von Home Assistant, Geraet wieder erreichbar):
+            # das ist kein Verstellen von Hand
+            self._befehl = ist if not self._uebernehmen else self._befehl
             return
         if self._befehl is not None and abs(ist - self._befehl) < 3:
             return

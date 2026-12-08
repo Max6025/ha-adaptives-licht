@@ -287,6 +287,7 @@ async def test_neustart_laesst_die_lampe_wo_sie_ist(hass: HomeAssistant, freezer
     _licht(hass, 20)                                         # von Hand auf 20 %
     await hass.async_block_till_done()
     await _weiter(hass, freezer, 5)
+    werte_vorher = regler.werte
     hass.states.async_remove(LICHT)                          # Neustart: die Lampe ist noch nicht geladen
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
@@ -297,4 +298,5 @@ async def test_neustart_laesst_die_lampe_wo_sie_ist(hass: HomeAssistant, freezer
     for _ in range(6):
         await _weiter(hass, freezer, 30)
     assert len(rufe) == anzahl                               # nichts gestellt: die Lampe bleibt bei 20 %
+    assert entry.runtime_data.werte == werte_vorher          # und das Auftauchen der Lampe ist kein Lernen
     assert hass.states.get("sensor.adaptives_licht_zimmer_soll_helligkeit").state == "20"
