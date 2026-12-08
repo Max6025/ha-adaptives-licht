@@ -30,6 +30,7 @@ from .const import (
     CONF_WEB,
     DOMAIN,
     GLAETTEN_S,
+    LERNANTEIL,
     RUHE_S,
     SCHRITT_MAX,
     SCHWELLE,
@@ -89,6 +90,9 @@ class Regler:
         self._eigen_bis = 0.0                    # bis dahin stammen Meldungen der Lampe von uns
         self._eigene: set[str] = set()           # Kontexte unserer eigenen Befehle
         self._hand: CALLBACK_TYPE | None = None  # wartende Handverstellung
+        # Von Hand verstellt: der Abstand zur Rechnung gilt, bis die Automatik endet oder die Stufe wechselt.
+        self.versatz = 0.0
+        self._uebernehmen = False                # nach einem Neustart: die Lampe erst einmal lassen, wie sie ist
 
     # ---------- Aufbau ----------
     async def starten(self) -> None:
@@ -98,7 +102,10 @@ class Regler:
         except (TypeError, ValueError):
             self.werte = Werte()
         zustand = self.hass.states.get(self.licht)
-        self.aktiv = bool(alt.get("aktiv")) and zustand is not None and zustand.state == STATE_ON
+        # Beim Start von Home Assistant ist die Lampe oft noch nicht geladen: dann gilt der gemerkte Stand,
+        # und ihr erstes "aus" beendet die Automatik wie gewohnt.
+        self.aktiv = bool(alt.get("aktiv")) and (zustand is None or zustand.state != STATE_OFF)
+        self._uebernehmen = self.aktiv
         self._befehl = _prozent(zustand)
         self._abbau.append(async_track_state_change_event(self.hass, [self.licht], self._licht_geaendert))
         if self.arbeit_entitaet:
@@ -131,6 +138,8 @@ class Regler:
     # ---------- Bedienung ----------
     async def einschalten(self) -> None:
         self.aktiv = True
+        self.versatz = 0.0
+        self._uebernehmen = False
         self.lux = None                          # frisch messen, nicht den geglaetteten Altwert nehmen
         self._sichern()
         await self._takt(sofort=True)
@@ -138,6 +147,7 @@ class Regler:
 
     async def ausschalten(self) -> None:
         self.aktiv = False
+        self.versatz = 0.0
         self._sichern()
         self._melden()
 
@@ -151,6 +161,13 @@ class Regler:
         return dt_util.now()
 
     @property
+    def soll(self) -> int:
+        """Was die Lampe haben soll: die Rechnung plus das, was von Hand verstellt wurde."""
+        if self.ergebnis is None:
+            return 1
+        return int(max(self.zeiten.minimum, 1, min(100, round(self.ergebnis.lampe + self.versatz))))
+
+    @property
     def arbeit(self) -> bool:
         """Arbeitslicht: die angegebene Entitaet ist an (es wird am PC gearbeitet, gebastelt ...)."""
         if not self.arbeit_entitaet:
@@ -160,7 +177,9 @@ class Regler:
 
     @callback
     def _arbeit_geaendert(self, event: Event) -> None:
-        # gleich neu rechnen; die Lampe laeuft dann in den gewohnten kleinen Schritten zur neuen Stufe
+        # gleich neu rechnen; die Lampe laeuft dann in den gewohnten kleinen Schritten zur neuen Stufe.
+        # Was von Hand verstellt war, galt fuer die alte Stufe.
+        self.versatz = 0.0
         self.hass.async_create_task(self._takt())
 
     async def _takt(self, _jetzt: datetime | None = None, sofort: bool = False) -> None:
@@ -176,8 +195,15 @@ class Regler:
         zustand = self.hass.states.get(self.licht)
         if zustand is None or zustand.state not in (STATE_ON, STATE_OFF):
             return
-        soll = max(1, round(self.ergebnis.lampe))
         ist = _prozent(zustand)
+        if self._uebernehmen and ist is not None and not sofort:
+            # nach einem Neustart: die Lampe bleibt, wo sie ist - als waere sie von Hand so gestellt
+            self._uebernehmen = False
+            self.versatz = ist - self.ergebnis.lampe
+            self._befehl = ist
+            self._melden()
+            return
+        soll = self.soll
         if ist is None:
             if not sofort:
                 return                           # Lampe aus: nur beim Einschalten der Automatik anmachen
@@ -244,14 +270,25 @@ class Regler:
             return
         self._befehl = ist
         self._befehl_um = zeit.monotonic()
-        if not self.lernen_an or self.lux is None:
+        if self.lux is None or self.ergebnis is None:
             return
-        neu = lernen(self.werte, self.zeiten, self.lux, self._jetzt().time(), ist, self.arbeit)
-        if neu is None:
-            return
-        self.werte, name = neu
-        self.gelernt = f"{self._jetzt().strftime('%d.%m. %H:%M')}: {name} = {getattr(self.werte, name):g} (Lampe von Hand auf {ist} %)"
-        _LOGGER.info("Adaptives Licht %s hat gelernt: %s", self.licht, self.gelernt)
-        self.ergebnis = rechnen(self.werte, self.zeiten, self.lux, self._jetzt().time(), self.arbeit)
+        uhr = self._jetzt().time()
+        neu = lernen(self.werte, self.zeiten, self.lux, uhr, ist, self.arbeit) if self.lernen_an else None
+        if neu is not None:
+            # Der gemerkte Wert rueckt nur ein Stueck auf die Wahl zu (gleitender Durchschnitt): ein
+            # einzelnes Verstellen - auch bis zum Anschlag - wirft nicht um, was sonst gilt.
+            voll, name = neu
+            alt = getattr(self.werte, name)
+            wert = alt + LERNANTEIL * (getattr(voll, name) - alt)
+            wert = round(wert) if name == "lux_100" else round(wert, 1)
+            self.werte = replace(self.werte, **{name: wert})
+            self.gelernt = (
+                f"{self._jetzt().strftime('%d.%m. %H:%M')}: {name} {alt:g} → {wert:g} "
+                f"(Lampe von Hand auf {ist} %)"
+            )
+            _LOGGER.info("Adaptives Licht %s hat gelernt: %s", self.licht, self.gelernt)
+            self.ergebnis = rechnen(self.werte, self.zeiten, self.lux, uhr, self.arbeit)
+        # Fuer jetzt gilt genau, was gewaehlt wurde: der Rest ist der Versatz dieser Sitzung
+        self.versatz = ist - self.ergebnis.lampe
         self._sichern()
         self._melden()

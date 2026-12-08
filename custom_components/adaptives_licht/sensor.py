@@ -35,7 +35,7 @@ class Soll(ReglerEntity, SensorEntity):
     @property
     def native_value(self):
         e = self.regler.ergebnis
-        return None if e is None else round(e.lampe)
+        return None if e is None else self.regler.soll
 
     @property
     def extra_state_attributes(self):
@@ -47,4 +47,5 @@ class Soll(ReglerEntity, SensorEntity):
             "tageslicht_uebernimmt": round(e.tageslicht, 1),
             "abendanteil": round(e.abendanteil, 2),
             "stufe": "arbeiten" if self.regler.arbeit else "gemütlich",
+            "von_hand_versatz": round(self.regler.versatz, 1),
         }

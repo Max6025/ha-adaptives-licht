@@ -131,10 +131,11 @@ async def test_von_hand_verstellt_wird_gelernt(hass: HomeAssistant, freezer) -> 
     _licht(hass, 25)                                         # am Taster dunkler gedimmt (Meldung vom Geraet)
     await hass.async_block_till_done()
     await _weiter(hass, freezer, 4)
-    assert regler.werte.abend == 25
+    assert regler.werte.abend == 35.5                       # rueckt 30 % auf die Wahl zu (40 → 25)
     assert regler.werte.tag == 100
-    assert hass.states.get("number.adaptives_licht_zimmer_helligkeit_gemutlich_spat_abends").state == "25.0"
-    assert "abend = 25" in hass.states.get(SCHALTER).attributes["zuletzt_gelernt"]
+    assert hass.states.get("number.adaptives_licht_zimmer_helligkeit_gemutlich_spat_abends").state == "35.5"
+    assert "abend 40 → 35.5" in hass.states.get(SCHALTER).attributes["zuletzt_gelernt"]
+    assert hass.states.get("sensor.adaptives_licht_zimmer_soll_helligkeit").state == "25"   # fuer jetzt gilt die Wahl
     assert hass.states.get(SCHALTER).state == "on"           # die Automatik bleibt an
     await _weiter(hass, freezer, 120)
     assert len(rufe) == 1                                    # und zieht nicht zurueck
@@ -244,8 +245,56 @@ async def test_arbeitslicht_ist_heller_und_lernt_getrennt(hass: HomeAssistant, f
     _licht(hass, 70)                                         # beim Arbeiten von Hand heller gestellt
     await hass.async_block_till_done()
     await _weiter(hass, freezer, 4)
-    assert regler.werte.arbeit_abend == 70                   # gelernt wird die Arbeitsstufe ...
+    assert regler.werte.arbeit_abend == 63                   # gelernt wird die Arbeitsstufe (30 % von 60 → 70) ...
     assert regler.werte.abend == 40                          # ... die gemuetliche bleibt
+    assert hass.states.get(soll).state == "70"                # fuer jetzt gilt die Wahl
     hass.states.async_set("input_boolean.arbeit", "off")
     await hass.async_block_till_done()
-    assert hass.states.get(soll).state == "40"
+    assert hass.states.get(soll).state == "40"                # Stufenwechsel: der Versatz ist weg
+
+
+async def test_bis_zum_anschlag_gedimmt_wirft_den_wert_nicht_um(hass: HomeAssistant, freezer) -> None:
+    """Max am 8.12.: einmal ganz hoch, einmal ganz runter gedimmt - danach stand der Tageswert auf 1 %."""
+    _, regler = await _aufbau(hass, freezer, uhr="17:00", lux=0, prozent=55)
+    regler.wert_setzen("tag", 55)
+    rufe = async_mock_service(hass, "light", "turn_on")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
+    _licht(hass, 55, rufe[0].context)
+    await _weiter(hass, freezer, 10)
+    _licht(hass, 100)
+    await hass.async_block_till_done()
+    await _weiter(hass, freezer, 4)
+    _licht(hass, 1)
+    await hass.async_block_till_done()
+    await _weiter(hass, freezer, 4)
+    assert 40 <= regler.werte.tag <= 60                     # 55 → 68,5 → 48,2: bleibt in der Naehe
+    assert hass.states.get("sensor.adaptives_licht_zimmer_soll_helligkeit").state == "5"    # Minimum, wie gewaehlt
+    await _weiter(hass, freezer, 300)
+    assert rufe[-1].data["brightness_pct"] <= 5             # die Lampe bleibt unten
+    # naechstes Einschalten: wieder der gemerkte Wert, nicht der Anschlag
+    _licht(hass, None)
+    await hass.async_block_till_done()
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
+    assert 40 <= rufe[-1].data["brightness_pct"] <= 60
+
+
+async def test_neustart_laesst_die_lampe_wo_sie_ist(hass: HomeAssistant, freezer) -> None:
+    entry, regler = await _aufbau(hass, freezer, uhr="17:00", lux=0, prozent=55)
+    rufe = async_mock_service(hass, "light", "turn_on")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
+    _licht(hass, 100, rufe[0].context)
+    await _weiter(hass, freezer, 10)
+    _licht(hass, 20)                                         # von Hand auf 20 %
+    await hass.async_block_till_done()
+    await _weiter(hass, freezer, 5)
+    hass.states.async_remove(LICHT)                          # Neustart: die Lampe ist noch nicht geladen
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(SCHALTER).state == "on"           # die Automatik bleibt gemerkt
+    anzahl = len(rufe)
+    _licht(hass, 20)
+    await hass.async_block_till_done()
+    for _ in range(6):
+        await _weiter(hass, freezer, 30)
+    assert len(rufe) == anzahl                               # nichts gestellt: die Lampe bleibt bei 20 %
+    assert hass.states.get("sensor.adaptives_licht_zimmer_soll_helligkeit").state == "20"

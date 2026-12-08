@@ -25,6 +25,7 @@ GLAETTEN_S = 180            # Zeitkonstante fuer die Aussenhelligkeit (Wolken so
 SCHWELLE = 2                # erst ab so vielen Prozentpunkten wird die Lampe nachgestellt
 SCHRITT_MAX = 10            # hoechstens so viele Prozentpunkte je Takt
 UEBERGANG_S = 4             # so weich stellt die Lampe nach
+LERNANTEIL = 0.3            # so weit rueckt ein gemerkter Wert je Handverstellung auf die Wahl zu (gleitender Durchschnitt)
 RUHE_S = 3                  # so lange muss eine Handverstellung stehen, bevor sie gelernt wird
 SENSOR_ALT_S = 6 * 3600     # aelter als das: der Lux-Sensor gilt als ausgefallen (nachts meldet er stundenlang 0)
 WEB_ABSTAND_S = 600         # hoechstens so oft wird Open-Meteo gefragt
