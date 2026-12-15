@@ -240,7 +240,8 @@ async def test_arbeitslicht_ist_heller_und_lernt_getrennt(hass: HomeAssistant, f
         if len(rufe) > 1:
             _licht(hass, rufe[-1].data["brightness_pct"], rufe[-1].context)
     werte = [r.data["brightness_pct"] for r in rufe]
-    assert werte[-1] == 60 and werte[1] == 50                # in Schritten von hoechstens 10 hinauf
+    assert werte[-1] == 60 and werte[1] == 60                # Stufenwechsel: in einem Zug zur neuen Stufe (1.4.1)
+    assert rufe[1].data["transition"] == 8
     await _weiter(hass, freezer, 10)
     _licht(hass, 70)                                         # beim Arbeiten von Hand heller gestellt
     await hass.async_block_till_done()
