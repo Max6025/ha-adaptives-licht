@@ -86,10 +86,17 @@ def gewicht(b: Beispiel, lage: Lage, jetzt: float) -> float:
     return GEWICHT.get(b.art, 0.0) * math.exp(-_abstand2(b.lage, lage) / 2) * 0.5 ** (alter / HALBWERT_TAGE)
 
 
-def urteilen(beispiele: list[Beispiel], lage: Lage, grund: float, jetzt: float, unten: float = 1.0) -> Urteil:
+def urteilen(
+    beispiele: list[Beispiel], lage: Lage, grund: float, jetzt: float, unten: float = 1.0, grund_fuer=None
+) -> Urteil:
+    """``grund_fuer(beispiel)`` rechnet, was die Kurve **heute** in der Lage des Beispiels wollte. Damit zaehlt die
+    Abweichung von der jetzigen Kurve: wer die Stufen nachstellt (von Hand oder der Berater), nimmt dem Modell
+    die Arbeit ab, statt dass beides sich addiert. Ohne die Funktion gilt der beim Beispiel gemerkte Grundwert."""
     gewogen = [(gewicht(b, lage, jetzt), b) for b in beispiele]
     summe = sum(k for k, _ in gewogen)
-    korrektur = sum(k * (b.prozent - b.grund) for k, b in gewogen) / (summe + ZURUECKHALTUNG)
+    korrektur = sum(
+        k * (b.prozent - (grund_fuer(b) if grund_fuer else b.grund)) for k, b in gewogen if k > 1e-6
+    ) / (summe + ZURUECKHALTUNG)
     prozent = max(unten, min(100.0, grund + korrektur))
     beste = sorted((x for x in gewogen if x[0] > 0.02), key=lambda x: -x[0])[:5]
     return Urteil(

@@ -239,7 +239,13 @@ class Regler:
         if not self.modell_an or lage is None or self.ergebnis is None:
             self.urteil = None
             return
-        self.urteil = urteilen(self.beispiele, lage, self.ergebnis.lampe, self._uhr(), max(self.zeiten.minimum, 1))
+        def grund_fuer(b: Beispiel) -> float:
+            uhr = time(int(b.minute // 60) % 24, int(b.minute % 60))
+            return rechnen(self.werte, self.zeiten, b.lux, uhr, b.arbeit).lampe
+
+        self.urteil = urteilen(
+            self.beispiele, lage, self.ergebnis.lampe, self._uhr(), max(self.zeiten.minimum, 1), grund_fuer
+        )
 
     def _lernen_erlaubt(self) -> bool:
         return not any(

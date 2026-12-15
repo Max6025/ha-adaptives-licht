@@ -88,3 +88,11 @@ def test_handgriff_verdraengt_stille_zustimmung_und_zustimmung_haeuft_sich_nicht
     mit = aufnehmen(still, _b(8, um=T + 90000, minute=21 * 60 + 30))
     assert sum(b.art == BLIEB for b in mit) < len(still)     # die Zustimmungen um halb zehn sind weg
     assert urteilen(mit, Lage(0, 21 * 60 + 30, False, True), 20, T + 90000).prozent < 17
+
+
+def test_nachgestellte_kurve_nimmt_dem_modell_die_arbeit_ab():
+    b = [_b(8, grund=20, um=T - i * TAG) for i in range(4)]
+    alt = urteilen(b, ABEND, 20, T, grund_fuer=lambda x: 20)
+    neu = urteilen(b, ABEND, 10, T, grund_fuer=lambda x: 10)  # die Stufe steht jetzt auf 10 statt 20
+    assert alt.prozent == urteilen(b, ABEND, 20, T).prozent
+    assert 8 < neu.prozent < 10 and abs(neu.korrektur) < 2    # nicht 10 - 8 = 2 %, sondern nahe an den gewaehlten 8
