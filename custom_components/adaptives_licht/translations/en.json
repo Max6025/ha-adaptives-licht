@@ -15,7 +15,9 @@
           "lernen": "Otherwise: learn from manual changes and keep regulating",
           "arbeit_entitaet": "Work light: brighter while this entity is on",
           "hand_beendet": "Dimmed by hand: switch the automatic off",
-          "aus_beendet": "Light off: switch the automatic off (otherwise it resumes when the light is on again)"
+          "aus_beendet": "Light off: switch the automatic off (otherwise it resumes when the light is on again)",
+          "nebenlicht": "Second light in the room whose on/off the model learns (e.g. bed lamp)",
+          "lernpause": "Learning pause: nothing is learned while one of these is on"
         }
       }
     },
@@ -37,7 +39,9 @@
           "lernen": "Otherwise: learn from manual changes and keep regulating",
           "arbeit_entitaet": "Work light: brighter while this entity is on",
           "hand_beendet": "Dimmed by hand: switch the automatic off",
-          "aus_beendet": "Light off: switch the automatic off (otherwise it resumes when the light is on again)"
+          "aus_beendet": "Light off: switch the automatic off (otherwise it resumes when the light is on again)",
+          "nebenlicht": "Second light in the room whose on/off the model learns (e.g. bed lamp)",
+          "lernpause": "Learning pause: nothing is learned while one of these is on"
         }
       }
     }
@@ -46,6 +50,9 @@
     "switch": {
       "automatik": {
         "name": "Automatic"
+      },
+      "modell": {
+        "name": "Learning model"
       }
     },
     "number": {
@@ -71,7 +78,20 @@
       },
       "soll": {
         "name": "Target brightness"
+      },
+      "modell": {
+        "name": "Model correction"
       }
+    }
+  },
+  "services": {
+    "modell_lesen": {
+      "name": "Read model",
+      "description": "Returns situation, verdict, settings and all examples of the learning model."
+    },
+    "modell_vergessen": {
+      "name": "Forget model",
+      "description": "Deletes all examples of the learning model."
     }
   }
 }

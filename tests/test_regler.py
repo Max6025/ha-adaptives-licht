@@ -276,7 +276,9 @@ async def test_bis_zum_anschlag_gedimmt_wirft_den_wert_nicht_um(hass: HomeAssist
     _licht(hass, None)
     await hass.async_block_till_done()
     await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
-    assert 40 <= rufe[-1].data["brightness_pct"] <= 60
+    # (das lernende Modell hat den einen Griff auf 1 % als Beispiel: er zieht ein Drittel, nicht mehr)
+    assert 28 <= rufe[-1].data["brightness_pct"] <= 60
+    assert len(regler.beispiele) == 1 and regler.beispiele[0].prozent == 1
 
 
 async def test_neustart_laesst_die_lampe_wo_sie_ist(hass: HomeAssistant, freezer) -> None:
@@ -346,3 +348,91 @@ async def test_lampe_aus_und_wieder_an_die_automatik_bleibt(hass: HomeAssistant,
         if len(rufe) > 1:
             _licht(hass, rufe[-1].data["brightness_pct"], rufe[-1].context)
     assert rufe[-1].data["brightness_pct"] == 100            # und regelt von dort wieder auf den Sollwert
+
+
+BETT = "light.bett"
+MODELL = "sensor.adaptives_licht_zimmer_modell_korrektur"
+
+
+async def test_modell_lernt_aus_der_wahl_nach_dem_abschalten(hass: HomeAssistant, freezer) -> None:
+    """Max dimmt von Hand (die Automatik endet damit) - beim naechsten Einschalten weiss sie es, je Lage."""
+    hass.states.async_set(BETT, "on")
+    hass.states.async_set("input_boolean.arbeit", "off")
+    hass.states.async_set("binary_sensor.wecker", "off")
+    _, regler = await _aufbau(hass, freezer, uhr="23:00", lux=0, prozent=40, optionen={
+        "arbeit_entitaet": "input_boolean.arbeit", "nebenlicht": BETT, "lernpause": ["binary_sensor.wecker"]})
+    rufe = async_mock_service(hass, "light", "turn_on")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
+    _licht(hass, 40, rufe[0].context)
+    await _weiter(hass, freezer, 10)
+    # drei Abende: jedes Mal von Hand auf 16 % (die Automatik geht dabei aus), dann wieder ein
+    for abend in range(3):
+        _licht(hass, 25)
+        await hass.async_block_till_done()
+        _licht(hass, 16)
+        await hass.async_block_till_done()
+        assert hass.states.get(SCHALTER).state == "off"
+        await _weiter(hass, freezer, 61)
+        assert len(regler.beispiele) == abend + 1 and regler.beispiele[-1].prozent == 16
+        freezer.tick(timedelta(hours=24) - timedelta(seconds=61))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+        rufe.clear()
+        await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
+        _licht(hass, rufe[-1].data["brightness_pct"], rufe[-1].context)
+        await _weiter(hass, freezer, 10)
+    assert rufe[-1].data["brightness_pct"] in range(24, 28)   # 40 -> drei Beispiele ziehen 60 % des Weges zu 16
+    z = hass.states.get(MODELL)
+    assert float(z.state) < -12 and z.attributes["davon_von_hand"] == 3 and z.attributes["gruende"]
+    # andere Lage: beim Arbeiten gilt weiter die Kurve
+    hass.states.async_set("input_boolean.arbeit", "on")
+    await hass.async_block_till_done()
+    assert abs(float(hass.states.get(MODELL).state)) < 0.5
+    hass.states.async_set("input_boolean.arbeit", "off")
+    await hass.async_block_till_done()
+    # Bettlampe aus: die Erfahrung gilt dort kaum - und das Hauptlicht geht in einem Zug mit
+    rufe.clear()
+    hass.states.async_set(BETT, "off")
+    await hass.async_block_till_done()
+    assert rufe and rufe[-1].data["brightness_pct"] >= 38 and rufe[-1].data["transition"] == 8
+    # das Modell abschalten: nur noch die Kurve
+    _licht(hass, rufe[-1].data["brightness_pct"], rufe[-1].context)
+    hass.states.async_set(BETT, "on")
+    await hass.async_block_till_done()
+    await hass.services.async_call("switch", "turn_off", {"entity_id": "switch.adaptives_licht_zimmer_lernendes_modell"}, blocking=True)
+    assert hass.states.get("sensor.adaptives_licht_zimmer_soll_helligkeit").state == "40"
+    antwort = await hass.services.async_call(DOMAIN, "modell_lesen", {}, blocking=True, return_response=True)
+    assert sum(b["art"] == "hand" for b in antwort["beispiele"]) == 3 and antwort["lage"]["nebenlicht"] is True
+
+
+async def test_modell_lernt_nicht_in_der_lernpause_und_nicht_von_der_regelung(hass: HomeAssistant, freezer) -> None:
+    hass.states.async_set("binary_sensor.wecker", "on")
+    _, regler = await _aufbau(hass, freezer, uhr="23:00", lux=0, prozent=40, optionen={"lernpause": ["binary_sensor.wecker"]})
+    _licht(hass, 80)                                         # Automatik aus, jemand stellt - aber der Wecker laeuft
+    await hass.async_block_till_done()
+    await _weiter(hass, freezer, 61)
+    assert regler.beispiele == []
+    hass.states.async_set("binary_sensor.wecker", "off")
+    rufe = async_mock_service(hass, "light", "turn_on")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
+    _licht(hass, rufe[-1].data["brightness_pct"], rufe[-1].context)   # die Regelung stellt: kein Beispiel
+    await _weiter(hass, freezer, 61)
+    assert regler.beispiele == []
+    _licht(hass, None)                                       # aus und wieder an: kein Beispiel
+    await hass.async_block_till_done()
+    _licht(hass, 40)
+    await _weiter(hass, freezer, 61)
+    assert regler.beispiele == []
+    await _weiter(hass, freezer, 1800)                       # eine halbe Stunde unberuehrt: stille Zustimmung
+    assert [b.art for b in regler.beispiele] == ["blieb"]
+
+
+async def test_modell_ueberdauert_das_neuladen(hass: HomeAssistant, freezer) -> None:
+    entry, regler = await _aufbau(hass, freezer, uhr="23:00", lux=0, prozent=40)
+    _licht(hass, 20)
+    await hass.async_block_till_done()
+    await _weiter(hass, freezer, 61)
+    assert len(regler.beispiele) == 1
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert len(entry.runtime_data.beispiele) == 1 and entry.runtime_data.beispiele[0].prozent == 20

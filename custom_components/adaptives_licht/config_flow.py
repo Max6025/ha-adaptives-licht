@@ -14,10 +14,12 @@ from .const import (
     CONF_AUS_BEENDET,
     CONF_HAND_BEENDET,
     CONF_LERNEN,
+    CONF_LERNPAUSE,
     CONF_LICHT,
     CONF_LUX_SENSOR,
     CONF_MINIMUM,
     CONF_MORGEN,
+    CONF_NEBENLICHT,
     CONF_WEB,
     DOMAIN,
     STANDARD,
@@ -32,6 +34,12 @@ def _wahl_schema(wahl: dict) -> dict:
         vol.Required(CONF_WEB, default=wahl[CONF_WEB]): selector.BooleanSelector(),
         vol.Optional(CONF_ARBEIT, description={"suggested_value": wahl.get(CONF_ARBEIT)}): selector.EntitySelector(
             selector.EntitySelectorConfig(domain=["input_boolean", "binary_sensor", "switch"])
+        ),
+        vol.Optional(CONF_NEBENLICHT, description={"suggested_value": wahl.get(CONF_NEBENLICHT)}): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=["light", "switch"])
+        ),
+        vol.Optional(CONF_LERNPAUSE, description={"suggested_value": wahl.get(CONF_LERNPAUSE)}): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=["input_boolean", "binary_sensor", "switch"], multiple=True)
         ),
         vol.Required(CONF_ABEND_VON, default=wahl[CONF_ABEND_VON]): selector.TimeSelector(),
         vol.Required(CONF_ABEND_BIS, default=wahl[CONF_ABEND_BIS]): selector.TimeSelector(),

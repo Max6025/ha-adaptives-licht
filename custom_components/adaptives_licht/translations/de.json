@@ -15,7 +15,9 @@
           "lernen": "Sonst: aus dem Verstellen von Hand lernen und weiterregeln",
           "arbeit_entitaet": "Arbeitslicht: heller, solange diese Entität an ist",
           "hand_beendet": "Von Hand gedimmt: Automatik ausschalten",
-          "aus_beendet": "Lampe aus: Automatik ausschalten (sonst regelt sie weiter, sobald die Lampe wieder brennt)"
+          "aus_beendet": "Lampe aus: Automatik ausschalten (sonst regelt sie weiter, sobald die Lampe wieder brennt)",
+          "nebenlicht": "Nebenlicht: zweite Lampe im Raum, deren An/Aus das Modell mitlernt (z. B. Bettlampe)",
+          "lernpause": "Lernpause: solange eine davon an ist, wird nichts gelernt (z. B. Wecker klingelt)"
         }
       }
     },
@@ -37,7 +39,9 @@
           "lernen": "Sonst: aus dem Verstellen von Hand lernen und weiterregeln",
           "arbeit_entitaet": "Arbeitslicht: heller, solange diese Entität an ist",
           "hand_beendet": "Von Hand gedimmt: Automatik ausschalten",
-          "aus_beendet": "Lampe aus: Automatik ausschalten (sonst regelt sie weiter, sobald die Lampe wieder brennt)"
+          "aus_beendet": "Lampe aus: Automatik ausschalten (sonst regelt sie weiter, sobald die Lampe wieder brennt)",
+          "nebenlicht": "Nebenlicht: zweite Lampe im Raum, deren An/Aus das Modell mitlernt (z. B. Bettlampe)",
+          "lernpause": "Lernpause: solange eine davon an ist, wird nichts gelernt (z. B. Wecker klingelt)"
         }
       }
     }
@@ -46,6 +50,9 @@
     "switch": {
       "automatik": {
         "name": "Automatik"
+      },
+      "modell": {
+        "name": "Lernendes Modell"
       }
     },
     "number": {
@@ -71,7 +78,20 @@
       },
       "soll": {
         "name": "Soll-Helligkeit"
+      },
+      "modell": {
+        "name": "Modell-Korrektur"
       }
+    }
+  },
+  "services": {
+    "modell_lesen": {
+      "name": "Modell lesen",
+      "description": "Gibt Lage, Urteil, Einstellungen und alle Beispiele des lernenden Modells zurück."
+    },
+    "modell_vergessen": {
+      "name": "Modell vergessen",
+      "description": "Löscht alle Beispiele des lernenden Modells."
     }
   }
 }

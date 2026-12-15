@@ -12,6 +12,8 @@ CONF_LERNEN = "lernen"
 CONF_ARBEIT = "arbeit_entitaet"
 CONF_HAND_BEENDET = "hand_beendet"
 CONF_AUS_BEENDET = "aus_beendet"
+CONF_NEBENLICHT = "nebenlicht"
+CONF_LERNPAUSE = "lernpause"
 
 STANDARD = {
     CONF_WEB: True,
@@ -31,6 +33,8 @@ SCHRITT_MAX = 10            # hoechstens so viele Prozentpunkte je Takt
 UEBERGANG_S = 4             # so weich stellt die Lampe nach
 STUFE_UEBERGANG_S = 8       # Wechsel zwischen Arbeits- und gemuetlicher Stufe: in einem Zug, so lange dauert er
 LERNANTEIL = 0.3            # so weit rueckt ein gemerkter Wert je Handverstellung auf die Wahl zu (gleitender Durchschnitt)
+HAND_RUHE_S = 60            # so lange muss eine von Hand gewaehlte Helligkeit stehen, bevor sie ein Beispiel wird
+BLIEB_S = 1800              # so lange unberuehrt: stille Zustimmung
 RUHE_S = 3                  # so lange muss eine Handverstellung stehen, bevor sie gelernt wird
 SENSOR_ALT_S = 6 * 3600     # aelter als das: der Lux-Sensor gilt als ausgefallen (nachts meldet er stundenlang 0)
 WEB_ABSTAND_S = 600         # hoechstens so oft wird Open-Meteo gefragt

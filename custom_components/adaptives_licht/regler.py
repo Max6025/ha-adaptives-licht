@@ -37,11 +37,16 @@ from .const import (
     SCHRITT_MAX,
     STUFE_UEBERGANG_S,
     SCHWELLE,
+    BLIEB_S,
+    CONF_LERNPAUSE,
+    CONF_NEBENLICHT,
+    HAND_RUHE_S,
     STANDARD,
     TAKT_S,
     UEBERGANG_S,
 )
 from .kurve import Ergebnis, Werte, Zeiten, lernen, rechnen
+from .modell import BLIEB, HAND, Beispiel, Lage, Urteil, als_daten, aufnehmen, aus_daten, urteilen
 from .quelle import Aussenlicht
 
 _LOGGER = logging.getLogger(__name__)
@@ -84,6 +89,17 @@ class Regler:
         )
         self.quelle = Aussenlicht(hass, wahl.get(CONF_LUX_SENSOR) or None, bool(wahl[CONF_WEB]))
         self.arbeit_entitaet: str | None = wahl.get(CONF_ARBEIT) or None
+        # Das lernende Modell (modell.py): Nebenlicht = eine zweite Lampe im Raum (Bettlampe), deren An/Aus zur
+        # Lage gehoert; Lernpause = solange eine dieser Entitaeten an ist, wird nichts gelernt (Weckablauf).
+        self.nebenlicht_entitaet: str | None = wahl.get(CONF_NEBENLICHT) or None
+        self.lernpause: list[str] = list(wahl.get(CONF_LERNPAUSE) or [])
+        self.modell_an = True
+        self.beispiele: list[Beispiel] = []
+        self.urteil: Urteil | None = None
+        self.modell_notiz = ""                   # was zuletzt dazukam, als Text
+        self._beispiel_warten: CALLBACK_TYPE | None = None
+        self._ist_seit = 0.0                     # seit wann die Lampe unveraendert steht (Uhrzeit)
+        self._blieb_um = 0.0
         self.werte = Werte()
         self.aktiv = False
         self.lux: float | None = None           # geglaettet
@@ -110,6 +126,9 @@ class Regler:
             self.werte = Werte(**{k: float(v) for k, v in (alt.get("werte") or {}).items()})
         except (TypeError, ValueError):
             self.werte = Werte()
+        self.beispiele = aus_daten(alt.get("beispiele"))
+        self.modell_an = bool(alt.get("modell_an", True))
+        self._ist_seit = self._uhr()
         zustand = self.hass.states.get(self.licht)
         # Beim Start von Home Assistant ist die Lampe oft noch nicht geladen: dann gilt der gemerkte Stand,
         # und ihr erstes "aus" beendet die Automatik wie gewohnt.
@@ -121,6 +140,10 @@ class Regler:
             self._abbau.append(
                 async_track_state_change_event(self.hass, [self.arbeit_entitaet], self._arbeit_geaendert)
             )
+        if self.nebenlicht_entitaet:
+            self._abbau.append(
+                async_track_state_change_event(self.hass, [self.nebenlicht_entitaet], self._nebenlicht_geaendert)
+            )
         self._abbau.append(async_track_time_interval(self.hass, self._takt, timedelta(seconds=TAKT_S)))
         await self._takt()
 
@@ -131,8 +154,11 @@ class Regler:
         if self._hand:
             self._hand()
             self._hand = None
+        if self._beispiel_warten:
+            self._beispiel_warten()
+            self._beispiel_warten = None
         # was noch nicht geschrieben ist (das Speichern laeuft verzoegert), jetzt festhalten
-        await self._speicher.async_save({"werte": asdict(self.werte), "aktiv": self.aktiv})
+        await self._speicher.async_save(self._daten())
 
     def anmelden(self, hoerer: Callable[[], None]) -> Callable[[], None]:
         self._hoerer.append(hoerer)
@@ -144,7 +170,13 @@ class Regler:
             hoerer()
 
     def _sichern(self) -> None:
-        self._speicher.async_delay_save(lambda: {"werte": asdict(self.werte), "aktiv": self.aktiv}, 2)
+        self._speicher.async_delay_save(self._daten, 2)
+
+    def _daten(self) -> dict:
+        return {
+            "werte": asdict(self.werte), "aktiv": self.aktiv, "modell_an": self.modell_an,
+            "beispiele": als_daten(self.beispiele),
+        }
 
     # ---------- Bedienung ----------
     async def einschalten(self) -> None:
@@ -171,12 +203,134 @@ class Regler:
     def _jetzt(self) -> datetime:
         return dt_util.now()
 
+    def _uhr(self) -> float:
+        return dt_util.utcnow().timestamp()
+
+    @property
+    def grundlage(self) -> float:
+        """Die Helligkeit ohne den Versatz dieser Sitzung: was das Modell meint, sonst die Kurve."""
+        if self.urteil is not None:
+            return self.urteil.prozent
+        return 1.0 if self.ergebnis is None else self.ergebnis.lampe
+
     @property
     def soll(self) -> int:
-        """Was die Lampe haben soll: die Rechnung plus das, was von Hand verstellt wurde."""
+        """Was die Lampe haben soll: Kurve und Modell plus das, was von Hand verstellt wurde."""
         if self.ergebnis is None:
             return 1
-        return int(max(self.zeiten.minimum, 1, min(100, round(self.ergebnis.lampe + self.versatz))))
+        return int(max(self.zeiten.minimum, 1, min(100, round(self.grundlage + self.versatz))))
+
+    # ---------- das lernende Modell ----------
+    @property
+    def nebenlicht(self) -> bool:
+        if not self.nebenlicht_entitaet:
+            return False
+        zustand = self.hass.states.get(self.nebenlicht_entitaet)
+        return zustand is not None and zustand.state == STATE_ON
+
+    def lage(self) -> Lage | None:
+        if self.lux is None:
+            return None
+        jetzt = self._jetzt()
+        return Lage(lux=self.lux, minute=jetzt.hour * 60 + jetzt.minute, arbeit=self.arbeit, nebenlicht=self.nebenlicht)
+
+    def _urteilen(self) -> None:
+        lage = self.lage()
+        if not self.modell_an or lage is None or self.ergebnis is None:
+            self.urteil = None
+            return
+        self.urteil = urteilen(self.beispiele, lage, self.ergebnis.lampe, self._uhr(), max(self.zeiten.minimum, 1))
+
+    def _lernen_erlaubt(self) -> bool:
+        return not any(
+            (z := self.hass.states.get(e)) is not None and z.state == STATE_ON for e in self.lernpause
+        )
+
+    def _beispiel(self, prozent: int, art: str) -> None:
+        lage = self.lage()
+        if lage is None or self.ergebnis is None or not self._lernen_erlaubt():
+            return
+        neu = Beispiel(
+            um=self._uhr(), lux=round(lage.lux, 1), minute=lage.minute, arbeit=lage.arbeit,
+            nebenlicht=lage.nebenlicht, prozent=float(prozent), grund=round(self.ergebnis.lampe, 1), art=art,
+        )
+        self.beispiele = aufnehmen(self.beispiele, neu)
+        if art == HAND:
+            self.modell_notiz = (
+                f"{self._jetzt().strftime('%d.%m. %H:%M')}: von Hand {prozent} % (Kurve {neu.grund:g} %), "
+                f"{'arbeiten' if lage.arbeit else 'gemütlich'}, Nebenlicht {'an' if lage.nebenlicht else 'aus'}, "
+                f"{round(lage.lux)} lx"
+            )
+            _LOGGER.info("Adaptives Licht %s merkt sich: %s", self.licht, self.modell_notiz)
+        self._urteilen()
+        if art == HAND and self.aktiv and self.versatz:
+            self.versatz = prozent - self.grundlage      # die Wahl gilt weiter genau, nur steckt sie jetzt im Modell
+        self._sichern()
+        self._melden()
+
+    @callback
+    def _beobachten(self, event: Event) -> None:
+        """Jede Aenderung der Lampe ansehen - auch bei ausgeschalteter Automatik: was Max waehlt, ist ein Beispiel."""
+        neu = event.data.get("new_state")
+        ist = _prozent(neu)
+        vorher = _prozent(event.data.get("old_state"))
+        if ist is None or vorher is None:
+            # aus, unbekannt oder eben erst eingeschaltet: keine Wahl einer Helligkeit
+            self._ist_seit = self._uhr()
+            if ist is None and self._beispiel_warten:
+                self._beispiel_warten()
+                self._beispiel_warten = None
+            return
+        if ist == vorher:
+            return
+        self._ist_seit = self._uhr()
+        eigen = neu.context.id in self._eigene or zeit.monotonic() < self._eigen_bis
+        if eigen or neu.context.parent_id is not None:
+            return                                       # die Regelung selbst oder eine Automation
+        if self._beispiel_warten:
+            self._beispiel_warten()
+        self._beispiel_warten = async_call_later(self.hass, HAND_RUHE_S, self._beispiel_faellig)
+
+    @callback
+    def _beispiel_faellig(self, _jetzt: datetime) -> None:
+        self._beispiel_warten = None
+        ist = _prozent(self.hass.states.get(self.licht))
+        if ist is not None:
+            self._beispiel(ist, HAND)
+
+    def _blieb_pruefen(self, ist: int | None) -> None:
+        jetzt = self._uhr()
+        if ist is None or self._beispiel_warten or jetzt - self._ist_seit < BLIEB_S or jetzt - self._blieb_um < BLIEB_S:
+            return
+        self._blieb_um = jetzt
+        self._beispiel(ist, BLIEB)
+
+    @callback
+    def _nebenlicht_geaendert(self, event: Event) -> None:
+        alt, neu = event.data.get("old_state"), event.data.get("new_state")
+        if neu is None or (alt is not None and (alt.state == STATE_ON) == (neu.state == STATE_ON)):
+            return                                       # nur An/Aus zaehlt, nicht Farbe oder Helligkeit
+        self.versatz = 0.0
+        self._stufenwechsel = True
+        self.hass.async_create_task(self._takt())
+
+    async def modell_schalten(self, an: bool) -> None:
+        self.modell_an = an
+        self.versatz = 0.0
+        self._stufenwechsel = True
+        self._sichern()
+        await self._takt()
+        self._melden()
+
+    async def modell_vergessen(self) -> int:
+        anzahl = len(self.beispiele)
+        self.beispiele = []
+        self.modell_notiz = f"{self._jetzt().strftime('%d.%m. %H:%M')}: alle {anzahl} Beispiele vergessen"
+        self._stufenwechsel = True
+        self._sichern()
+        await self._takt()
+        self._melden()
+        return anzahl
 
     @property
     def arbeit(self) -> bool:
@@ -203,6 +357,8 @@ class Regler:
         else:
             self.lux += (lux - self.lux) * min(1.0, TAKT_S / GLAETTEN_S)
         self.ergebnis = rechnen(self.werte, self.zeiten, self.lux, self._jetzt().time(), self.arbeit)
+        self._urteilen()
+        self._blieb_pruefen(_prozent(self.hass.states.get(self.licht)))
         self._melden()
         if not self.aktiv or self._hand is not None:
             return
@@ -213,7 +369,7 @@ class Regler:
         if self._uebernehmen and ist is not None and not sofort:
             # nach einem Neustart: die Lampe bleibt, wo sie ist - als waere sie von Hand so gestellt
             self._uebernehmen = False
-            self.versatz = ist - self.ergebnis.lampe
+            self.versatz = ist - self.grundlage
             self._befehl = ist
             self._melden()
             return
@@ -257,6 +413,8 @@ class Regler:
     @callback
     def _licht_geaendert(self, event: Event) -> None:
         neu = event.data.get("new_state")
+        if neu is not None:
+            self._beobachten(event)
         if neu is None or not self.aktiv:
             if neu is not None:
                 self._befehl = _prozent(neu)
@@ -323,7 +481,8 @@ class Regler:
             )
             _LOGGER.info("Adaptives Licht %s hat gelernt: %s", self.licht, self.gelernt)
             self.ergebnis = rechnen(self.werte, self.zeiten, self.lux, uhr, self.arbeit)
+            self._urteilen()
         # Fuer jetzt gilt genau, was gewaehlt wurde: der Rest ist der Versatz dieser Sitzung
-        self.versatz = ist - self.ergebnis.lampe
+        self.versatz = ist - self.grundlage
         self._sichern()
         self._melden()
