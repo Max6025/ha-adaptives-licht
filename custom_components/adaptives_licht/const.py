@@ -31,6 +31,7 @@ GLAETTEN_S = 180            # Zeitkonstante fuer die Aussenhelligkeit (Wolken so
 SCHWELLE = 2                # erst ab so vielen Prozentpunkten wird die Lampe nachgestellt
 SCHRITT_MAX = 10            # hoechstens so viele Prozentpunkte je Takt
 UEBERGANG_S = 4             # so weich stellt die Lampe nach
+STUFE_HOCH_S = 25           # ... und so lange, wenn es dabei heller wird (Max am 16.12.2026: nicht „volle Kanne hoch“)
 STUFE_UEBERGANG_S = 8       # Wechsel zwischen Arbeits- und gemuetlicher Stufe: in einem Zug, so lange dauert er
 LERNANTEIL = 0.3            # so weit rueckt ein gemerkter Wert je Handverstellung auf die Wahl zu (gleitender Durchschnitt)
 HAND_RUHE_S = 60            # so lange muss eine von Hand gewaehlte Helligkeit stehen, bevor sie ein Beispiel wird

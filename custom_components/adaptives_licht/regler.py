@@ -35,6 +35,7 @@ from .const import (
     LERNANTEIL,
     RUHE_S,
     SCHRITT_MAX,
+    STUFE_HOCH_S,
     STUFE_UEBERGANG_S,
     SCHWELLE,
     BLIEB_S,
@@ -111,6 +112,7 @@ class Regler:
         self._abbau: list[CALLBACK_TYPE] = []
         self._befehl: int | None = None          # zuletzt gestellte Helligkeit
         self._befehl_um = 0.0
+        self._arbeitswechsel = False      # ... und zwar wegen der Arbeitsstufe
         self._stufenwechsel = False       # die Arbeitsstufe hat eben gewechselt: in einem Zug zur neuen
         self._eigen_bis = 0.0                    # bis dahin stammen Meldungen der Lampe von uns
         self._eigene: set[str] = set()           # Kontexte unserer eigenen Befehle
@@ -352,8 +354,10 @@ class Regler:
         # "das Licht ist immer noch hell"). Bis 1.4.0 lief die Lampe in den kleinen Schritten dorthin, von 74 auf
         # 19 % dauerte das noch einmal drei Minuten. Die kleinen Schritte bleiben fuer das Tageslicht.
         # Was von Hand verstellt war, galt fuer die alte Stufe.
+        # Seit 1.5.1 faehrt der Weg in die hellere Arbeitsstufe langsamer (STUFE_HOCH_S).
         self.versatz = 0.0
         self._stufenwechsel = True
+        self._arbeitswechsel = True
         self.hass.async_create_task(self._takt())
 
     async def _takt(self, _jetzt: datetime | None = None, sofort: bool = False) -> None:
@@ -391,8 +395,9 @@ class Regler:
             return
         if self._stufenwechsel:
             self._stufenwechsel = False
+            arbeit, self._arbeitswechsel = self._arbeitswechsel, False
             if abs(soll - basis) >= SCHWELLE:
-                await self._stellen(soll, STUFE_UEBERGANG_S)
+                await self._stellen(soll, STUFE_HOCH_S if arbeit and soll > basis else STUFE_UEBERGANG_S)
             return
         if abs(soll - basis) < SCHWELLE or zeit.monotonic() - self._befehl_um < TAKT_S - 1:
             return
