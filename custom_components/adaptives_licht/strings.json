@@ -63,6 +63,12 @@
       },
       "arbeit_abend": {
         "name": "Helligkeit beim Arbeiten, spät abends"
+      },
+      "vorstufe_min": {
+        "name": "Vorstufe nach dem Arbeiten (Dauer)"
+      },
+      "vorstufe_anteil": {
+        "name": "Vorstufe: Anteil der Arbeitshelligkeit"
       }
     },
     "sensor": {

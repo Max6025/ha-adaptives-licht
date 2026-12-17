@@ -32,6 +32,10 @@ class Werte:
     lux_100: float = 25000.0
     arbeit: float = 85.0
     arbeit_abend: float = 55.0
+    # Vorstufe (Max am 17.12.2026): endet das Arbeitslicht, geht die Lampe erst fuer so viele Minuten auf diesen
+    # Anteil der eben geltenden Helligkeit - kommt man in der Zeit zurueck, wird es wieder hell, sonst gemuetlich.
+    vorstufe_min: float = 0.0
+    vorstufe_anteil: float = 50.0
 
 
 @dataclass(frozen=True)

@@ -436,3 +436,38 @@ async def test_modell_ueberdauert_das_neuladen(hass: HomeAssistant, freezer) -> 
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     assert len(entry.runtime_data.beispiele) == 1 and entry.runtime_data.beispiele[0].prozent == 20
+
+
+async def test_vorstufe_halbe_helligkeit_dann_gemuetlich(hass: HomeAssistant, freezer) -> None:
+    """Max am 17.12.2026: endet das Arbeitslicht, geht die Lampe erst auf die Haelfte; kommt man zurueck,
+    wird es wieder hell, sonst nach der Zeit gemuetlich."""
+    from datetime import timedelta
+
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    hass.states.async_set("input_boolean.arbeit", "on")
+    _, regler = await _aufbau(hass, freezer, uhr="23:00", lux=0, prozent=40, optionen={"arbeit_entitaet": "input_boolean.arbeit", "hand_beendet": False})
+    regler.wert_setzen("arbeit_abend", 60)
+    regler.wert_setzen("abend", 20)
+    regler.wert_setzen("vorstufe_min", 2)
+    rufe = async_mock_service(hass, "light", "turn_on")
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SCHALTER}, blocking=True)
+    _licht(hass, 60, rufe[0].context)
+    await hass.async_block_till_done()
+    assert regler.soll == 60 and not regler.vorstufe
+    hass.states.async_set("input_boolean.arbeit", "off")
+    await hass.async_block_till_done()
+    assert regler.vorstufe and regler.soll == 30
+    assert rufe[-1].data["brightness_pct"] == 30
+    hass.states.async_set("input_boolean.arbeit", "on")        # wieder da: wieder hell
+    await hass.async_block_till_done()
+    assert not regler.vorstufe and regler.soll == 60
+    hass.states.async_set("input_boolean.arbeit", "off")
+    await hass.async_block_till_done()
+    assert regler.soll == 30
+    regler._vor_bis = 0.0  # noqa: SLF001 - die monotone Uhr laeuft im Test nicht mit
+    freezer.tick(timedelta(seconds=121))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert not regler.vorstufe and regler.soll == 20
+    assert rufe[-1].data["brightness_pct"] == 20

@@ -46,7 +46,7 @@ class Soll(ReglerEntity, SensorEntity):
             "ziel_bei_dunkelheit": round(e.ziel, 1),
             "tageslicht_uebernimmt": round(e.tageslicht, 1),
             "abendanteil": round(e.abendanteil, 2),
-            "stufe": "arbeiten" if self.regler.arbeit else "gemütlich",
+            "stufe": "arbeiten" if self.regler.arbeit else ("vorstufe" if self.regler.vorstufe else "gemütlich"),
             "von_hand_versatz": round(self.regler.versatz, 1),
             "kurve": round(e.lampe, 1),
             "modell": None if self.regler.urteil is None else round(self.regler.urteil.korrektur, 1),

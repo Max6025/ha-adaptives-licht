@@ -114,6 +114,9 @@ class Regler:
         self._befehl_um = 0.0
         self._arbeitswechsel = False      # ... und zwar wegen der Arbeitsstufe
         self._stufenwechsel = False       # die Arbeitsstufe hat eben gewechselt: in einem Zug zur neuen
+        self._vor_bis = 0.0               # Vorstufe: bis dahin (monotone Uhr) gilt ...
+        self._vor_wert = 0.0              # ... diese Helligkeit statt der gemuetlichen Stufe
+        self._vor_ende_ab: CALLBACK_TYPE | None = None
         self._eigen_bis = 0.0                    # bis dahin stammen Meldungen der Lampe von uns
         self._eigene: set[str] = set()           # Kontexte unserer eigenen Befehle
         self._hand: CALLBACK_TYPE | None = None  # wartende Handverstellung
@@ -150,6 +153,7 @@ class Regler:
         await self._takt()
 
     async def beenden(self) -> None:
+        self._vor_weg()
         for weg in self._abbau:
             weg()
         self._abbau.clear()
@@ -211,6 +215,8 @@ class Regler:
     @property
     def grundlage(self) -> float:
         """Die Helligkeit ohne den Versatz dieser Sitzung: was das Modell meint, sonst die Kurve."""
+        if self.vorstufe:
+            return self._vor_wert
         if self.urteil is not None:
             return self.urteil.prozent
         return 1.0 if self.ergebnis is None else self.ergebnis.lampe
@@ -255,6 +261,8 @@ class Regler:
         )
 
     def _beispiel(self, prozent: int, art: str) -> None:
+        if self.vorstufe:
+            return                               # die Vorstufe ist keine Wahl von Max
         lage = self.lage()
         if lage is None or self.ergebnis is None or not self._lernen_erlaubt():
             return
@@ -348,8 +356,38 @@ class Regler:
         zustand = self.hass.states.get(self.arbeit_entitaet)
         return zustand is not None and zustand.state == STATE_ON
 
+    @property
+    def vorstufe(self) -> bool:
+        """Das Arbeitslicht ist eben ausgegangen: die Lampe steht noch auf halber Hoehe, ehe es gemuetlich wird."""
+        return zeit.monotonic() < self._vor_bis and not self.arbeit
+
+    def _vor_weg(self) -> None:
+        self._vor_bis = 0.0
+        if self._vor_ende_ab:
+            self._vor_ende_ab()
+            self._vor_ende_ab = None
+
+    @callback
+    def _vor_ende(self, _jetzt: datetime) -> None:
+        self._vor_ende_ab = None
+        self._vor_bis = 0.0
+        self.versatz = 0.0
+        self._stufenwechsel = True
+        self.hass.async_create_task(self._takt())
+
     @callback
     def _arbeit_geaendert(self, event: Event) -> None:
+        alt, neu = event.data.get("old_state"), event.data.get("new_state")
+        dauer = self.werte.vorstufe_min * 60
+        if (self.aktiv and dauer > 0 and alt is not None and alt.state == STATE_ON
+                and neu is not None and neu.state == STATE_OFF and self.ergebnis is not None):
+            # die Helligkeit, die eben noch galt (Arbeitsstufe samt Handverstellung), anteilig
+            self._vor_wert = max(self.zeiten.minimum, 1.0, self.soll * self.werte.vorstufe_anteil / 100)
+            self._vor_weg()
+            self._vor_bis = zeit.monotonic() + dauer
+            self._vor_ende_ab = async_call_later(self.hass, dauer, self._vor_ende)
+        else:
+            self._vor_weg()
         # Gleich neu rechnen - und in einem Zug zur neuen Stufe (Max am 15.12.2026: fuenf Minuten nicht am PC,
         # "das Licht ist immer noch hell"). Bis 1.4.0 lief die Lampe in den kleinen Schritten dorthin, von 74 auf
         # 19 % dauerte das noch einmal drei Minuten. Die kleinen Schritte bleiben fuer das Tageslicht.
@@ -477,7 +515,7 @@ class Regler:
         if self.lux is None or self.ergebnis is None:
             return
         uhr = self._jetzt().time()
-        neu = lernen(self.werte, self.zeiten, self.lux, uhr, ist, self.arbeit) if self.lernen_an else None
+        neu = lernen(self.werte, self.zeiten, self.lux, uhr, ist, self.arbeit) if self.lernen_an and not self.vorstufe else None
         if neu is not None:
             # Der gemerkte Wert rueckt nur ein Stueck auf die Wahl zu (gleitender Durchschnitt): ein
             # einzelnes Verstellen - auch bis zum Anschlag - wirft nicht um, was sonst gilt.

@@ -70,6 +70,12 @@
       },
       "arbeit_abend": {
         "name": "Brightness working, late evening"
+      },
+      "vorstufe_min": {
+        "name": "Pre-stage after work light"
+      },
+      "vorstufe_anteil": {
+        "name": "Pre-stage brightness share"
       }
     },
     "sensor": {

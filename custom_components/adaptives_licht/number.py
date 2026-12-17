@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from homeassistant.components.number import NumberEntity, NumberMode
-from homeassistant.const import LIGHT_LUX, PERCENTAGE, EntityCategory
+from homeassistant.const import LIGHT_LUX, PERCENTAGE, EntityCategory, UnitOfTime
 
 from .entity import ReglerEntity
 from .kurve import LUX_100_MAX, LUX_100_MIN
@@ -13,6 +13,8 @@ ZAHLEN = [
     ("abend", 1, 100, 1, PERCENTAGE, "mdi:weather-night"),
     ("arbeit", 1, 100, 1, PERCENTAGE, "mdi:desk-lamp"),
     ("arbeit_abend", 1, 100, 1, PERCENTAGE, "mdi:desk-lamp-on"),
+    ("vorstufe_min", 0, 15, 1, UnitOfTime.MINUTES, "mdi:timer-sand"),
+    ("vorstufe_anteil", 10, 100, 5, PERCENTAGE, "mdi:brightness-percent"),
     ("lux_100", LUX_100_MIN, LUX_100_MAX, 100, LIGHT_LUX, "mdi:window-open-variant"),
 ]
 
